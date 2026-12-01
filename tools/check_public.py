@@ -24,7 +24,7 @@ BASE = Path(__file__).resolve().parent.parent
 
 FORBIDDEN_PATHS = [
     (re.compile(r"^data/"), "Garmin data folder"),
-    (re.compile(r"^coach/(?!training_plan\.example\.json$)"), "personal training plan / workout files"),
+    (re.compile(r"^coach/(?!training_plan\.example\.json$|athlete_profile\.example\.md$)"), "personal training plan, athlete profile or workout files"),
     (re.compile(r"(^|/)settings\.json$"), "private settings (home location)"),
     (re.compile(r"(^|/)\.private-words$"), "private word list"),
     (re.compile(r"(^|/)\.garminconnect/"), "Garmin login tokens"),

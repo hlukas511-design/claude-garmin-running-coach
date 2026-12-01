@@ -3,9 +3,10 @@
 # ------------------------------------------------------------------
 # Garmin data (activities, sleep, HRV, weight, GPS, profile)
 data/
-# Training plan, plan backups, uploaded workouts (only the example is public)
+# Training plan, athlete profile, plan backups, uploaded workouts (only the examples are public)
 coach/*
 !coach/training_plan.example.json
+!coach/athlete_profile.example.md
 # Home location and avalanche regions
 settings.json
 # Backups made by data migrations

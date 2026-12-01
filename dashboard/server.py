@@ -202,12 +202,12 @@ def _mtime(path: Path) -> str | None:
 def status() -> dict:
     data = BASE / "data"
     result = {"ok": True, "app": APP_ID, "server_time": datetime.now().isoformat(timespec="seconds"),
-                "last_sync": None, "stand_text": None, "files": {}}
+                "last_sync": None, "last_sync_text": None, "files": {}}
     state = data / "last_sync.txt"
     if state.is_file():
         try:
             text = state.read_text(encoding="utf-8-sig")
-            result["stand_text"] = text.strip()
+            result["last_sync_text"] = text.strip()
             m = re.search(r"(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?)", text)
             if m:
                 result["last_sync"] = m.group(1).replace(" ", "T")

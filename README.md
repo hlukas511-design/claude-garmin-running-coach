@@ -1,6 +1,7 @@
 # claude-garmin-running-coach
 
-A local, private setup for training with **Claude as your trail-running coach** and your **Garmin** data:
+A local, private setup for training with **Claude as your endurance coach** (built for trail running, works for
+running, ski touring and cycling too) and your **Garmin** data:
 
 - **`garmin_sync.py`** keeps your Garmin data (activities incl. FIT files, sleep, HRV, resting HR, Body Battery,
   stress, weight) up to date in a local folder – via the official *Garmin Connect Personal API*.
@@ -15,8 +16,40 @@ A local, private setup for training with **Claude as your trail-running coach** 
 Everything runs on your own computer. Nothing is uploaded anywhere except the requests to Garmin and two public
 requests for weather (Open-Meteo) and the avalanche report.
 
-> Built for Windows (batch/PowerShell helpers, scheduled task). The Python parts run anywhere with
-> [uv](https://docs.astral.sh/uv/).
+## Getting started – no programming needed
+
+> **Setup is necessary and takes about 30–45 minutes.** Claude interviews you about your goals, races, training
+> history, health, weekly time and heart-rate zones before it writes your first plan. Without this it cannot coach
+> you well – take your time and answer honestly. You can pause and continue later.
+
+**You need:** a Windows PC, a Garmin watch with a Garmin Connect account, and the
+[Claude desktop app](https://claude.ai/download).
+
+1. **Download this project:** on this page click the green **Code** button → **Download ZIP**, then right-click
+   the downloaded file → **Extract all** and choose a folder you will keep, e.g. `Documents\running-coach`.
+2. **Give Claude access to the folder:** open the Claude desktop app, start a new chat and add the extracted folder
+   (the **+** button in the message box → **Add folder**). Allow Claude to read and change files in it.
+3. **Start the setup:** write
+   > *Read SETUP_WITH_CLAUDE.md and set me up as my coach.*
+
+   Claude then guides you through everything, one step at a time:
+   - installing the helper program **uv** (one command that Claude gives you),
+   - creating your **Garmin API key** and saving it with a double-click on `save_garmin_key.cmd` – you type the key
+     only into that window, never into the chat,
+   - loading your Garmin data (`sync_now.cmd`) and turning on the daily automatic sync,
+   - the **coaching interview**, and writing your private profile, settings and first training plan,
+   - starting your dashboard (`start_dashboard.cmd`) and, if you like, sending workouts to your watch
+     (`garmin_calendar.cmd` – your Garmin password is entered only in that window).
+
+### Everyday use
+- **After training:** click **Sync** in the dashboard. The session analysis appears under *Completed*. Ask Claude
+  "evaluate today's session" for a full review.
+- **Weekly check-in** (e.g. Sunday): write *"check-in"* in a Claude chat with the folder connected. Claude reviews
+  the week, asks a few questions and writes next week's plan; one click on **Sync** sends the workouts to the watch.
+- **Anything changes** (illness, travel, a new race): just tell Claude – it adjusts the plan.
+- So every new chat knows its role, save this as instructions in a Claude project:
+  *"You are my endurance coach. At the start of every chat read COACHING_WITH_CLAUDE.md and coach/athlete_profile.md
+  in my coaching folder, then my current data in data/."*
 
 ## How it fits together
 
@@ -31,42 +64,42 @@ Garmin watch ──► Garmin Connect ──► garmin_sync.py ──► data/  
                          └──► garmin_calendar.py ──► Garmin Connect calendar ──► watch
 ```
 
-## Setup
+| File | For whom | What it is |
+|---|---|---|
+| `SETUP_WITH_CLAUDE.md` | Claude | the guided first setup and coaching interview |
+| `COACHING_WITH_CLAUDE.md` | Claude | the weekly routine, session evaluation and the plan file format |
+| `coach/athlete_profile.example.md`, `coach/training_plan.example.json`, `settings.example.json` | Claude / you | templates for your private files |
+| `start_dashboard.cmd`, `sync_now.cmd`, `garmin_calendar.cmd`, `save_garmin_key.cmd` | you | double-click helpers |
 
-1. **Install uv** (it brings the right Python and installs dependencies per script automatically):
-   `powershell -c "irm https://astral.sh/uv/install.ps1 | iex"`
-2. **Garmin Connect Personal API key** for the data sync: save it in `~/.config/garmin/connect-personal-api-key`
-   or set the environment variable `GARMIN_PERSONAL_API_KEY`. Keep it out of this folder.
-3. **First sync:** `uv run garmin_sync.py` (loads 365 days into `data/`). For a daily automatic sync run
-   `powershell -ExecutionPolicy Bypass -File .\setup_task.ps1` (scheduled task "Garmin Sync",
-   06:30 and at logon; remove with `remove_task.ps1`).
-4. **Your settings:** copy `settings.example.json` to `settings.json` and enter your home place (and optionally a
-   mountain station) for the weather, plus avalanche regions if you train in winter terrain.
-5. **Training plan:** copy `coach/training_plan.example.json` to `coach/training_plan.json` – or let Claude write
-   it (see below). Set your own HR zones in `athlete.hr_zones_run`.
-6. **Dashboard:** double-click `start_dashboard.cmd` (or `uv run dashboard/server.py`). Details in
+> Built for Windows (batch/PowerShell helpers, scheduled task). The Python parts run anywhere with
+> [uv](https://docs.astral.sh/uv/) – on macOS/Linux run the commands from the manual setup instead of the `.cmd` files.
+
+## Manual setup (for technical users)
+
+1. **Install uv:** `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+2. **Garmin Connect Personal API key:** create it on Garmin's *Personal API Key* page (signed in to Garmin Connect),
+   then run `uv run tools/save_garmin_key.py` – or put it into `~/.config/garmin/connect-personal-api-key` or the
+   environment variable `GARMIN_PERSONAL_API_KEY`. Keep it out of this folder.
+3. **First sync:** `uv run garmin_sync.py` (loads 365 days into `data/`). Daily automatic sync:
+   `powershell -ExecutionPolicy Bypass -File .\setup_task.ps1` (scheduled task "Garmin Sync", 06:30 and at logon;
+   remove with `remove_task.ps1`).
+4. **Settings:** copy `settings.example.json` to `settings.json` and enter your places and avalanche regions.
+5. **Profile and plan:** copy `coach/athlete_profile.example.md` → `coach/athlete_profile.md` and
+   `coach/training_plan.example.json` → `coach/training_plan.json` and fill them in (format in
+   `COACHING_WITH_CLAUDE.md`). Use the same HR zones as your running zones in Garmin Connect.
+6. **Dashboard:** `start_dashboard.cmd` or `uv run dashboard/server.py --open`. Details in
    [`dashboard/README.md`](dashboard/README.md).
-7. **Workouts on the watch (optional):** double-click `garmin_calendar.cmd`. The first run asks for your Garmin
-   Connect e-mail and password in the console; only the login tokens are kept in `%USERPROFILE%\.garminconnect`
-   (outside this folder). After that the dashboard's **Sync** button uploads changed workouts automatically.
-   This part uses the unofficial [garminconnect](https://github.com/cyberjunky/python-garminconnect) library.
-
-## Working with Claude
-
-Create a Claude project (or give Claude Desktop access to this folder) with instructions such as:
-
-> You are my trail-running coach. Work objectively and on a sound sports-science basis. Read my athlete profile
-> and my current Garmin data in `data/` first. Write weekly plans to `coach/training_plan.json` in the existing
-> schema and evaluate sessions with `dashboard/session.py`.
-
-Keep your athlete profile (goals, injuries, zones, agreements) as a project document – not in this repository.
+7. **Workouts on the watch (optional):** `garmin_calendar.cmd` / `uv run garmin_calendar.py`. The first run asks for
+   your Garmin Connect e-mail and password in the console; only login tokens are kept in
+   `%USERPROFILE%\.garminconnect` (outside this folder). This part uses the unofficial
+   [garminconnect](https://github.com/cyberjunky/python-garminconnect) library.
 
 ## Privacy – what never goes to GitHub
 
 | Stays local (git-ignored) | Why |
 |---|---|
 | `data/` | all Garmin data: activities with GPS, health data, weight, profile |
-| `coach/*` except the example | your training plan, notes, uploaded workouts |
+| `coach/*` except the examples | your athlete profile, training plan, uploaded workouts |
 | `settings.json` | your home location and regions |
 | `dashboard/.cache/`, `*.log`, `*.fit`, `*.zip` | derived data |
 | API key, Garmin tokens | stored outside the folder anyway (`~/.config/garmin/`, `%USERPROFILE%\.garminconnect`) |
