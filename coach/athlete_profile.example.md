@@ -25,6 +25,8 @@ Strong on flat roads, weak and slow uphill, nervous on technical downhills.
 
 ## Sports and equipment
 Trail running, indoor bike trainer, gym once a week. Hills of 300–600 m near home, snow from December.
+- Not recorded on the watch: yoga 2 × 45 min per week (counted in the weekly load).
+- Watch: Forerunner with wrist HR, chest strap for intervals.
 
 ## Heart rate and baselines
 - Running zones (same as Garmin): Z1 110–145 · Z2 146–158 · Z3 159–167 · Z4 168–180 · Z5 181–195.

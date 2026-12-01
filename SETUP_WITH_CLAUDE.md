@@ -70,18 +70,24 @@ Cover these topics; skip what the data already answered, ask follow-ups where an
 5. **Strengths and weaknesses** in their own words (uphill, downhill, flat speed, endurance, technique, nutrition).
 6. **Sports and equipment:** which sports besides the main one, indoor trainer, gym, ski touring gear, terrain
    around home, seasonal limits (snow, darkness, heat).
-7. **Heart-rate zones:** show the Garmin zones you found. Explain that the dashboard's time-in-zone comes from
+   - **Activities without the watch:** ask explicitly whether they do anything without recording it (yoga, gym,
+     climbing/bouldering, team sports, commuting by bike) – how often and how long. These are missing in the Garmin
+     data, so note them in the profile and include them when you plan the weekly load.
+7. **Heart-rate measurement:** ask which watch they use and whether they run with a **chest strap** or only the
+   wrist sensor. Wrist HR is often unreliable in intervals, cold weather and on rough terrain – without a chest
+   strap, judge hard sessions more by pace/VAM and RPE than by HR, and note this in the profile.
+8. **Heart-rate zones:** show the Garmin zones you found. Explain that the dashboard's time-in-zone comes from
    Garmin, so the plan must use **the same zones as Garmin's running zones**; if they want other zones, they should
    change them in Garmin Connect too. Note lactate threshold HR and max HR.
-8. **Preferences:** how detailed the plan should be, structured workouts on the watch (yes/no), target RPE,
+9. **Preferences:** how detailed the plan should be, structured workouts on the watch (yes/no), target RPE,
    check-in day (default Sunday), language and tone.
-9. **Location for weather:** home town and, if relevant, a mountain station; avalanche regions if they go into winter
+10. **Location for weather:** home town and, if relevant, a mountain station; avalanche regions if they go into winter
    terrain (avalanche.report covers Tyrol, South Tyrol and Trentino – region IDs are in the feed; elsewhere leave
    avalanches empty).
-10. **Calendar (optional):** whether they want sessions in Google Calendar too (only if a calendar connector is
+11. **Calendar (optional):** whether they want sessions in Google Calendar too (only if a calendar connector is
     available in Claude).
 
-Then summarise the athlete in 6–10 lines and ask: "Did I get that right? Anything to add?"
+Then summarise the athlete in 6–10 lines (including untracked activities and how HR is measured) and ask: "Did I get that right? Anything to add?"
 
 ## Step 4 – Write the private files
 
