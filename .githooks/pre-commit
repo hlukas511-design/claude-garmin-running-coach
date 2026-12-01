@@ -1,0 +1,16 @@
+#!/bin/sh
+# Privacy check before every commit (see tools/check_public.py).
+# Activated once per clone with:  git config core.hooksPath .githooks
+cd "$(git rev-parse --show-toplevel)" || exit 1
+for py in python3 python py; do
+  if command -v "$py" >/dev/null 2>&1 && "$py" -c "import sys; sys.exit(sys.version_info < (3, 9))" >/dev/null 2>&1; then
+    exec "$py" tools/check_public.py
+  fi
+done
+for uv in uv "$HOME/.local/bin/uv.exe" "$HOME/.local/bin/uv"; do
+  if command -v "$uv" >/dev/null 2>&1 || [ -x "$uv" ]; then
+    exec "$uv" run --no-project tools/check_public.py
+  fi
+done
+echo "Privacy check: no Python found – commit stopped. Install uv or Python, or commit with --no-verify at your own risk."
+exit 1

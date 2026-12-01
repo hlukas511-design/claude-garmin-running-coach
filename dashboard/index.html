@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Training · Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="head" id="head">
+  <div class="head-in">
+    <div class="head-left">
+      <span class="marker">Training</span>
+      <span id="season-row" class="season-row"></span>
+    </div>
+    <nav class="jump" aria-label="Sections">
+      <a href="#today" data-target="today">Today</a>
+      <a href="#week" data-target="week">Week</a>
+      <a href="#trends" data-target="trends">Trends</a>
+      <a href="#activities" data-target="activities">Activities</a>
+    </nav>
+    <div class="head-right">
+      <span id="sync-chip" class="sync-chip" tabindex="0"><span class="dot" aria-hidden="true"></span><span id="sync-chip-text"><span class="garmin">Garmin · </span>…</span></span>
+      <button id="sync-btn" type="button" class="btn btn-primary" aria-label="Sync Garmin">
+        <span class="spinner" aria-hidden="true"></span>
+        <svg class="ico ico-sync" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.4 6.4L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span id="sync-text" class="sync-text"><span class="long">Sync</span><span class="short">Sync</span></span>
+      </button>
+      <button id="reload-btn" type="button" class="btn-ico" title="Reload view" aria-label="Reload view">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<main>
+  <!-- Level 0: recovery as one row, below it plan and completed session side by side -->
+  <div id="today" class="section today-block">
+    <section class="card ready-row" aria-label="Recovery today">
+      <div id="readiness-content"><p class="empty">Loading …</p></div>
+    </section>
+    <div class="grid-today">
+      <section class="card plan-card" aria-labelledby="today-title">
+        <div class="card-head"><h1 id="today-title" class="card-title">Plan today <span id="today-date" class="muted fw-normal"></span></h1></div>
+        <div id="today-content"><p class="empty">Loading …</p></div>
+      </section>
+      <section class="card actual-card" aria-labelledby="actual-title">
+        <div class="card-head"><h2 id="actual-title" class="card-title">Completed</h2><span id="today-status"></span></div>
+        <div id="today-actual"><p class="empty">Loading …</p></div>
+      </section>
+    </div>
+    <section class="card conditions-card" aria-labelledby="cond-title">
+      <h2 id="cond-title" class="card-title">Tomorrow &amp; conditions</h2>
+      <div id="conditions" class="conditions"></div>
+    </section>
+  </div>
+
+  <!-- Week -->
+  <section id="week" class="section card" aria-labelledby="week-title">
+    <div id="week-head" class="week-head"><h2 id="week-title">Week</h2></div>
+    <div id="week-kpis" class="kpis"></div>
+    <div id="week-days" class="strip"></div>
+    <div id="week-detail" class="week-detail" hidden></div>
+  </section>
+
+  <!-- Trends: tabs instead of four sections -->
+  <section id="trends" class="section card" aria-labelledby="trends-title">
+    <div class="card-head">
+      <h2 id="trends-title">Trends</h2>
+      <div id="trends-tabs" class="tabs" role="tablist" aria-label="Trends">
+        <button type="button" role="tab" data-tab="season" aria-controls="p-season">Season</button>
+        <button type="button" role="tab" data-tab="last" aria-controls="p-last">Load</button>
+        <button type="button" role="tab" data-tab="recovery" aria-controls="p-recovery">Recovery</button>
+        <button type="button" role="tab" data-tab="intensity" aria-controls="p-intensity">Intensity</button>
+        <button type="button" role="tab" data-tab="progress" aria-controls="p-progress">Progress</button>
+      </div>
+    </div>
+
+    <div id="p-season" class="tab-panel" role="tabpanel" aria-label="Season" hidden>
+      <div class="panel-head">
+        <p id="season-info" class="panel-info"></p>
+        <div class="segments" role="group" aria-label="Choose period" id="season-switcher">
+          <button type="button" data-z="3">3 M</button><button type="button" data-z="6">6 M</button><button type="button" data-z="12">12 M</button>
+        </div>
+      </div>
+      <div class="chart-h season"><canvas id="c-season" role="img" aria-label="Weekly hours by sport, actual and plan"></canvas></div>
+      <div class="legend" id="legend-season"></div>
+    </div>
+
+    <div id="p-last" class="tab-panel" role="tabpanel" aria-label="Load" hidden>
+      <div id="pmc-kpis" class="pmc-kpis"></div>
+      <figure class="chart"><figcaption>Fitness and fatigue <span class="muted">· Garmin load of all sports · last 12 weeks + 7-day forecast (dashed)</span></figcaption>
+        <div class="chart-h pmc"><canvas id="c-pmc" role="img" aria-label="Fitness and fatigue"></canvas></div></figure>
+      <figure class="chart"><figcaption>Form <span class="muted">· in % of fitness</span></figcaption>
+        <div class="chart-h form-h"><canvas id="c-form" role="img" aria-label="Form trend"></canvas></div></figure>
+      <h3 class="sub-title">Weekly totals <span class="muted">· hours per sport: see Season</span></h3>
+      <div class="panel-head">
+        <p id="last-info" class="panel-info"></p>
+        <div class="segments" role="group" aria-label="Choose metric" id="last-switcher">
+          <button type="button" data-m="km">Run km</button><button type="button" data-m="elev">Elevation</button><button type="button" data-m="load">Load</button>
+        </div>
+      </div>
+      <div class="chart-h high"><canvas id="c-last" role="img" aria-label="Weekly totals of the last 12 weeks"></canvas></div>
+    </div>
+
+    <div id="p-recovery" class="tab-panel" role="tabpanel" aria-label="Recovery" hidden>
+      <p class="panel-info">Last 8 weeks · marked red: HRV below the band or resting HR above the limit</p>
+      <div class="trends">
+        <figure class="chart"><figcaption>HRV <span class="muted">ms · night, 7-day avg, band</span></figcaption><div class="chart-h trend"><canvas id="c-hrv" role="img" aria-label="HRV trend"></canvas></div></figure>
+        <figure class="chart"><figcaption>Resting HR <span class="muted">bpm · baseline and limit</span></figcaption><div class="chart-h trend"><canvas id="c-rhr" role="img" aria-label="Resting HR trend"></canvas></div></figure>
+        <figure class="chart"><figcaption>Sleep <span class="muted">h</span></figcaption><div class="chart-h trend bottom"><canvas id="c-sleep" role="img" aria-label="Sleep trend"></canvas></div></figure>
+      </div>
+    </div>
+
+    <div id="p-intensity" class="tab-panel" role="tabpanel" aria-label="Intensity" hidden>
+      <div id="intensity" class="intensity"></div>
+    </div>
+
+    <div id="p-progress" class="tab-panel" role="tabpanel" aria-label="Progress" hidden>
+      <div id="progress-content"></div>
+    </div>
+  </section>
+
+  <!-- Activities -->
+  <section id="activities" class="section card" aria-labelledby="act-title">
+    <div class="card-head"><h2 id="act-title">Recent activities <span class="muted fw-normal small">· click a row for details and session analysis</span></h2>
+      <label class="toggle"><input type="checkbox" id="all-act"> include faulty recordings</label></div>
+    <div class="table-wrap"><table id="act-table" class="table act"></table></div>
+  </section>
+</main>
+
+<footer id="footer" class="footer"></footer>
+
+<script src="vendor/chart.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+# ------------------------------------------------------------------
+# Personal data – never publish
+# ------------------------------------------------------------------
+# Garmin data (activities, sleep, HRV, weight, GPS, profile)
+data/
+# Training plan, plan backups, uploaded workouts (only the example is public)
+coach/*
+!coach/training_plan.example.json
+# Home location and avalanche regions
+settings.json
+# Backups made by data migrations
+backup_*/
+# Local word list for the privacy check (your name, username, address …)
+.private-words
+
+# ------------------------------------------------------------------
+# Credentials – normally outside this folder, ignored just in case
+# ------------------------------------------------------------------
+.env
+*.env
+.garminconnect/
+*token*.json
+*api-key*
+*api_key*
+*.pem
+*.key
+
+# ------------------------------------------------------------------
+# Caches, runtime and binary files
+# ------------------------------------------------------------------
+dashboard/.cache/
+dashboard/.port
+__pycache__/
+*.pyc
+.venv/
+*.log
+*.lock
+*.fit
+*.zip
+
+# ------------------------------------------------------------------
+# OS / editor
+# ------------------------------------------------------------------
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/

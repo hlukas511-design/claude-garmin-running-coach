@@ -1,0 +1,26 @@
+{
+  "_info": "Copy to settings.json (git-ignored) and enter your own places. 1st weather place = home/valley, 2nd (optional) = mountain station. Avalanche: a CAAMLv6 JSON feed (e.g. avalanche.report for the Euregio Tyrol – South Tyrol – Trentino) and the region IDs you care about; region IDs are listed in the feed; leave 'regions' empty to hide avalanches.",
+  "weather": {
+    "timezone": "auto",
+    "places": [
+      {
+        "name": "Bolzano",
+        "lat": 46.4983,
+        "lon": 11.3548,
+        "elevation": 262
+      }
+    ]
+  },
+  "avalanche": {
+    "source": "avalanche.report",
+    "feeds": [
+      "https://avalanche.report/bulletins/latest/EUREGIO_en_CAAMLv6.json"
+    ],
+    "regions": [
+      {
+        "id": "IT-32-BZ-18-02",
+        "name": "Val Gardena Dolomites"
+      }
+    ]
+  }
+}

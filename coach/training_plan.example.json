@@ -1,0 +1,254 @@
+{
+  "_info": "Example training plan for a fictional athlete. Copy to training_plan.json (git-ignored) or let your coach (Claude) write it.",
+  "updated": "2027-01-03",
+  "week": {
+    "start": "2027-01-04",
+    "end": "2027-01-10",
+    "title": "Week 2 base",
+    "volume_h": "7–8",
+    "focus": "Easy volume, one uphill and one flat quality session, strength twice",
+    "coach_note": "Keep easy runs really easy (HR under 145). Long run on Saturday with fuelling practice."
+  },
+  "days": [
+    {
+      "date": "2027-01-04",
+      "weekday": "Mon",
+      "type": "rest",
+      "title": "Rest day or mobility",
+      "duration_min": 20,
+      "intensity": "easy",
+      "rpe": "1–2",
+      "details": "Rest day or mobility 20 min.",
+      "target_hr": null,
+      "targets": null,
+      "alternative": null
+    },
+    {
+      "date": "2027-01-05",
+      "weekday": "Tue",
+      "type": "quality_run",
+      "title": "Uphill intervals 6 × 3 min",
+      "duration_min": 55,
+      "intensity": "hard",
+      "rpe": "7–8 in the reps, otherwise 2–3",
+      "details": "15 min warm-up, 6 × 3 min brisk uphill, recovery until the lap button (walk or jog down), 10 min cool-down.",
+      "target_hr": "160–168",
+      "targets": {
+        "vam": "1,000–1,150 m/h",
+        "note": "HR takes priority. Reps 1–2 controlled."
+      },
+      "alternative": null,
+      "workout": [
+        {
+          "type": "warmup",
+          "min": 15,
+          "hr": [
+            110,
+            145
+          ],
+          "note": "Easy warm-up"
+        },
+        {
+          "repeat": 6,
+          "steps": [
+            {
+              "type": "interval",
+              "min": 3,
+              "hr": [
+                160,
+                168
+              ],
+              "note": "Brisk uphill"
+            },
+            {
+              "type": "recovery",
+              "note": "Until lap button: walk/jog down"
+            }
+          ]
+        },
+        {
+          "type": "cooldown",
+          "min": 10,
+          "note": "Easy cool-down"
+        }
+      ]
+    },
+    {
+      "date": "2027-01-06",
+      "weekday": "Wed",
+      "type": "bike",
+      "title": "Easy bike",
+      "duration_min": 60,
+      "intensity": "easy",
+      "rpe": "2–3",
+      "details": "Indoor trainer or bike 60 min easy.",
+      "target_hr": "120–135",
+      "targets": null,
+      "alternative": "Swim 40 min easy"
+    },
+    {
+      "date": "2027-01-07",
+      "weekday": "Thu",
+      "type": "quality_run",
+      "title": "Flat 8 × 2 min + strength",
+      "duration_min": 85,
+      "intensity": "hard",
+      "rpe": "6–7 in the reps, strength 6–7",
+      "details": "15 min warm-up, 8 × 2 min relaxed-fast on the flat with 1 min jog, 10 min cool-down. Then strength 30 min: calf raises, split squats, step-ups, core.",
+      "target_hr": "155–165",
+      "targets": null,
+      "alternative": null
+    },
+    {
+      "date": "2027-01-08",
+      "weekday": "Fri",
+      "type": "rest",
+      "title": "Rest day",
+      "duration_min": null,
+      "intensity": "easy",
+      "rpe": null,
+      "details": "Rest.",
+      "target_hr": null,
+      "targets": null,
+      "alternative": null
+    },
+    {
+      "date": "2027-01-09",
+      "weekday": "Sat",
+      "type": "long_run",
+      "title": "Long trail run",
+      "duration_min": 105,
+      "intensity": "easy",
+      "rpe": "3–4",
+      "details": "1:45 h easy with 500–700 m of climbing, walk the steep uphills, eat every 30–40 min.",
+      "target_hr": "under 145",
+      "targets": null,
+      "alternative": null
+    },
+    {
+      "date": "2027-01-10",
+      "weekday": "Sun",
+      "type": "easy_run",
+      "title": "Easy run + strength",
+      "duration_min": 75,
+      "intensity": "easy",
+      "rpe": "2–3",
+      "details": "45 min easy on soft ground. Then strength 30 min.",
+      "target_hr": "under 145",
+      "targets": null,
+      "alternative": null
+    }
+  ],
+  "rules": [
+    "Morning resting HR above 55 or HRV below the band → quality session becomes easy.",
+    "Easy sessions really easy: walk uphill when HR goes above 145.",
+    "RPE = perceived exertion 1–10 (Borg CR10): 1–2 very easy, 3–4 easy, 5–6 moderate, 7–8 hard, 9–10 maximal."
+  ],
+  "athlete": {
+    "hr_zones_run": {
+      "Z1": [
+        110,
+        145
+      ],
+      "Z2": [
+        146,
+        158
+      ],
+      "Z3": [
+        159,
+        167
+      ],
+      "Z4": [
+        168,
+        180
+      ],
+      "Z5": [
+        181,
+        195
+      ]
+    },
+    "lactate_threshold_hr": 170,
+    "hr_max": 195,
+    "baseline": {
+      "resting_hr": 50,
+      "hrv_ms": 70,
+      "hrv_band": [
+        60,
+        85
+      ]
+    }
+  },
+  "races": [
+    {
+      "date": "2027-05-15",
+      "name": "Example Trail 30K",
+      "km": 30,
+      "elev": 1800,
+      "prio": "A",
+      "status": "planned"
+    }
+  ],
+  "season": {
+    "_info": "Weekly plan per sport (hours). Past weeks stay as target markers.",
+    "updated": "2027-01-03",
+    "to": "2027-01-31",
+    "blocks": [
+      {
+        "name": "Base",
+        "from": "2026-12-28",
+        "to": "2027-01-24"
+      },
+      {
+        "name": "Threshold",
+        "from": "2027-01-25",
+        "to": "2027-02-21"
+      }
+    ],
+    "weeks": [
+      {
+        "start": "2027-01-04",
+        "volume_h": "7–8",
+        "sport_h": {
+          "run": 5,
+          "bike": 1,
+          "strength": 1
+        },
+        "deload": false,
+        "note": "2 quality sessions"
+      },
+      {
+        "start": "2027-01-11",
+        "volume_h": "8–9",
+        "sport_h": {
+          "run": 5.5,
+          "bike": 1.5,
+          "strength": 1
+        },
+        "deload": false,
+        "note": ""
+      },
+      {
+        "start": "2027-01-18",
+        "volume_h": "5–6",
+        "sport_h": {
+          "run": 4,
+          "bike": 0.5,
+          "strength": 0.5
+        },
+        "deload": true,
+        "note": "Recovery week"
+      },
+      {
+        "start": "2027-01-25",
+        "volume_h": "8–9",
+        "sport_h": {
+          "run": 6,
+          "bike": 1,
+          "strength": 1
+        },
+        "deload": false,
+        "note": "Threshold block starts"
+      }
+    ]
+  }
+}
