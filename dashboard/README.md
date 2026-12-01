@@ -4,10 +4,12 @@ Local web page with recovery, plan, session analysis, week and trends. Runs only
 (`127.0.0.1`) and never changes files in `data\` or `coach\`.
 
 ## Start and stop
-- **Start:** double-click `start_dashboard.cmd` in the project folder (or a desktop shortcut to it).
+- **Start:** Windows: double-click `start_dashboard.cmd` (or a desktop shortcut to it). macOS: double-click
+  `start_dashboard.command`. Linux: `./start_dashboard.command`.
   If the server is not running yet, it starts in a minimised window "Training dashboard" and the browser opens
   `http://127.0.0.1:8050/`. If it is already running, only the browser opens.
-- **Stop:** close the window "Training dashboard" in the taskbar. Without a visible window, in PowerShell:
+- **Stop:** macOS/Linux: `stop_dashboard.command` (the server runs in the background, log in `dashboard/server.log`).
+  Windows: close the window "Training dashboard" in the taskbar. Without a visible window, in PowerShell:
   ```powershell
   Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -like '*dashboard\server.py*' | ForEach-Object { Stop-Process -Id $_.ProcessId }
   ```
@@ -83,5 +85,5 @@ status = green/yellow/orange/red – deliberately separate.
 | `.port` | current port |
 
 **Sync endpoint:** `POST /api/sync` only from `127.0.0.1` with header `X-Dashboard: 1` (otherwise 403); if a sync is
-already running, 409. After 5 minutes the server aborts the run. If the scheduled Windows task starts a sync at the
+already running, 409. After 5 minutes the server aborts the run. If the scheduled daily sync starts a sync at the
 same time, `garmin_sync.py` stops itself ("another sync is already running").

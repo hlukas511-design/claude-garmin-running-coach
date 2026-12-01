@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -243,10 +244,18 @@ def _time_limit() -> str:
 
 
 def _uv() -> str | None:
-    candidate = Path(os.environ.get("USERPROFILE", str(Path.home()))) / ".local" / "bin" / "uv.exe"
-    if candidate.is_file():
-        return str(candidate)
+    """uv from the standard install locations (Windows, macOS, Linux), otherwise from PATH."""
+    home = Path(os.environ.get("USERPROFILE", str(Path.home())))
+    for candidate in (home / ".local" / "bin" / "uv.exe", Path.home() / ".local" / "bin" / "uv",
+                      Path.home() / ".cargo" / "bin" / "uv", Path("/opt/homebrew/bin/uv"), Path("/usr/local/bin/uv")):
+        if candidate.is_file():
+            return str(candidate)
     return shutil.which("uv")
+
+
+def _popen_options(flags: int) -> dict:
+    """Windows: no console window. macOS/Linux: own process group, so a hanging sync can be stopped completely."""
+    return {"creationflags": flags} if sys.platform == "win32" else {"start_new_session": True}
 
 
 def _sync_line(text: str):
@@ -271,13 +280,13 @@ def _last_log_line() -> str | None:
 
 
 def _kill_tree(proc: subprocess.Popen):
-    """uv starts python as a child process – on Windows end the whole tree."""
+    """uv starts python as a child process – end the whole tree (Windows: taskkill, macOS/Linux: process group)."""
     try:
         if sys.platform == "win32":
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True,
                            creationflags=subprocess.CREATE_NO_WINDOW, timeout=30)
         else:
-            proc.kill()
+            os.killpg(proc.pid, signal.SIGKILL)
     except Exception:
         try:
             proc.kill()
@@ -294,7 +303,7 @@ def _calendar_run(uv: str, env: dict, flags: int):
     result, code = None, None
     try:
         proc = subprocess.Popen([uv, "run", str(script), "--auto"], cwd=str(BASE), stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, creationflags=flags,
+                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, **_popen_options(flags),
                                 text=True, encoding="utf-8", errors="replace")
         waker = threading.Timer(CALENDAR_TIMEOUT_S, lambda: _kill_tree(proc))
         waker.daemon = True
@@ -323,7 +332,7 @@ def _sync_run(command: list[str], start: float):
         env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
         proc = subprocess.Popen(command, cwd=str(BASE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, env=env, creationflags=flags,
+                                stdin=subprocess.DEVNULL, env=env, **_popen_options(flags),
                                 text=True, encoding="utf-8", errors="replace")
 
         def _timeout():
@@ -551,7 +560,8 @@ def main():
         pass
     print(f"Training dashboard running at {url}")
     print(f"Data folder: {BASE}")
-    print("To stop: close this window or press Ctrl+C.")
+    print("To stop: close this window or press Ctrl+C." if sys.platform == "win32"
+          else "To stop: stop_dashboard.command or Ctrl+C.")
     if args.open:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:

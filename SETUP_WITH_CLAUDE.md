@@ -12,7 +12,7 @@ cycling – whatever they do). Work through the steps below in order. Rules for 
 - Speak plainly – the person may not be technical. Explain every click they have to make. Ask **one question at a
   time** and wait for the answer. Summarise what you understood before you write files.
 - **Never ask for passwords or API keys in the chat.** The person enters them only in the windows of
-  `save_garmin_key.cmd` (Garmin API key) and `garmin_calendar.cmd` (Garmin login). If they paste a secret into the chat
+  `save_garmin_key` (Garmin API key) and `garmin_calendar` (Garmin login). If they paste a secret into the chat
   anyway, do not repeat or store it and tell them to create a new key.
 - Private files stay private: `data/`, `coach/training_plan.json`, `coach/athlete_profile.md`, `settings.json` are
   git-ignored. Never commit or publish them, never copy personal details into files that are tracked by git.
@@ -23,21 +23,43 @@ cycling – whatever they do). Work through the steps below in order. Rules for 
 
 ## Step 1 – Technical check
 
+First find out the **operating system** (look at the folder path or ask: Windows, Mac or Linux). Every helper
+exists twice – use only the matching one and only mention that one:
+
+| Action | Windows (double-click) | macOS (double-click) · Linux (`./name` in a terminal) |
+|---|---|---|
+| save the Garmin key | `save_garmin_key.cmd` | `save_garmin_key.command` |
+| sync now | `sync_now.cmd` | `sync_now.command` |
+| start / stop the dashboard | `start_dashboard.cmd` / close its window | `start_dashboard.command` / `stop_dashboard.command` |
+| watch workouts, Garmin login | `garmin_calendar.cmd` | `garmin_calendar.command` |
+| daily automatic sync on / off | `setup_task.ps1` / `remove_task.ps1` | `setup_daily_sync.command` / `remove_daily_sync.command` |
+
+On **macOS** the first double-click on a downloaded `.command` file may be blocked ("unidentified developer"):
+right-click the file → **Open** → **Open**, once per file. If a file does not start at all, ask them to open
+Terminal and run `chmod +x <path of this folder>/*.command`. Recommend a folder outside Documents/Desktop/iCloud
+(e.g. their home folder), otherwise macOS keeps asking for access permissions for the daily sync.
+
 Check in this order and only explain the parts that are missing:
 
-1. **uv** (runs the Python scripts, installs everything else automatically): the scripts look for
-   `%USERPROFILE%\.local\bin\uv.exe`. If it is missing, ask the person to open PowerShell (Start menu → type
-   "PowerShell") and paste: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`.
+1. **uv** (runs the Python scripts, installs everything else automatically).
+   - Windows: the scripts look for `%USERPROFILE%\.local\bin\uv.exe`. If missing, ask the person to open PowerShell
+     (Start menu → type "PowerShell") and paste:
+     `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`.
+   - macOS/Linux: if missing, ask them to open Terminal and paste: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+     (afterwards close and reopen the Terminal window).
 2. **Garmin API key** (read access to their own data): ask whether they already created one. If not, guide them:
    sign in at connect.garmin.com in the browser → open the **Personal API Key** page → **Create Key** → accept the
-   terms → choose an expiry → **Create** → copy the key (Garmin shows it only once). Then they double-click
-   **`save_garmin_key.cmd`** in this folder and paste the key there (input is hidden). Explain that the key is stored
+   terms → choose an expiry → **Create** → copy the key (Garmin shows it only once). Then they start
+   **`save_garmin_key`** in this folder and paste the key there (input is hidden). Explain that the key is stored
    outside this folder and is never shared.
-3. **First data sync:** ask them to double-click **`sync_now.cmd`** (first run loads one year, takes a few minutes).
+3. **First data sync:** ask them to start **`sync_now`** (first run loads one year, takes a few minutes).
    Afterwards check that `data/activities_summary.csv`, `data/days_summary.csv` and `data/last_sync.txt` exist.
-4. **Daily automatic sync (recommended):** ask them to open PowerShell and run
-   `powershell -ExecutionPolicy Bypass -File "<full path of this folder>\setup_task.ps1"` – fill in the full path
-   for them. It prints `Task 'Garmin Sync' set up.`
+4. **Daily automatic sync (recommended):**
+   - Windows: ask them to open PowerShell and run
+     `powershell -ExecutionPolicy Bypass -File "<full path of this folder>\setup_task.ps1"` – fill in the full path
+     for them. It prints `Task 'Garmin Sync' set up.`
+   - macOS/Linux: start **`setup_daily_sync.command`** (launchd on macOS, a systemd user timer or cron on Linux).
+     If macOS asks whether uv may access the folder, click Allow.
 5. **Settings:** you will write `settings.json` in step 4 (the person does not need to do anything now).
 
 If a step cannot be done right now (e.g. no key yet), continue with the interview and come back later.
@@ -114,9 +136,10 @@ Use the templates in this folder and the schema in `COACHING_WITH_CLAUDE.md`:
 
 ## Step 5 – Finish
 
-1. Ask them to double-click **`start_dashboard.cmd`** (the browser opens the dashboard) and, if they like, to create
-   a desktop shortcut: right-click `start_dashboard.cmd` → *Show more options* → *Send to* → *Desktop*.
-2. If they want workouts on the watch: double-click **`garmin_calendar.cmd`** once and log in with their Garmin
+1. Ask them to start **`start_dashboard`** (the browser opens the dashboard). Optional shortcut – Windows:
+   right-click `start_dashboard.cmd` → *Show more options* → *Send to* → *Desktop*; macOS: drag
+   `start_dashboard.command` into the Dock (right side) or make an alias on the desktop.
+2. If they want workouts on the watch: start **`garmin_calendar`** once and log in with their Garmin
    account in that window (the password is entered only there; only login tokens are kept). Afterwards the
    dashboard's **Sync** button uploads changed workouts automatically.
 3. Explain the routine in three sentences: train, sync after sessions, ask Claude to evaluate sessions; weekly

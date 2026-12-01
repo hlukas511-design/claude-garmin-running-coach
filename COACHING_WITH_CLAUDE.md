@@ -22,7 +22,7 @@ in the chat. You are not a doctor – refer to one for warning signs (chest pain
 | `dashboard/session.py` | session analysis (same numbers as the dashboard) | no |
 
 ## The weekly check-in (default: Sunday, or when the athlete writes "check-in")
-1. If the data is older than today, ask the athlete to click **Sync** in the dashboard (or `sync_now.cmd`).
+1. If the data is older than today, ask the athlete to click **Sync** in the dashboard (or `sync_now.cmd` on Windows / `sync_now.command` on macOS and Linux).
 2. Review the past week: completed vs planned (duration, intensity), time in zones (easy share target ≥ 75–80 %),
    quality sessions (use the session analysis), recovery trend (HRV vs band, resting HR vs 28-day median, sleep),
    form (fitness − fatigue; below −30 % of fitness for longer = too much), pain/illness, how the athlete felt.

@@ -4,7 +4,7 @@
 # ///
 """Puts the sessions from coach/training_plan.json as workouts into the Garmin Connect calendar.
 
-Usage (or double-click garmin_calendar.cmd):
+Usage (or double-click garmin_calendar.cmd on Windows / garmin_calendar.command on macOS and Linux):
   uv run garmin_calendar.py              add (or update) all plan days from today
   uv run garmin_calendar.py --test       only show what would be added (no login, nothing is changed)
   uv run garmin_calendar.py --remove  delete all upcoming workouts created by this script
@@ -19,7 +19,7 @@ How it works
   workouts are deleted and created again – plan changes arrive automatically that way.
   Workouts you created yourself in Garmin Connect are never touched.
 - Login: on the first run the script asks for e-mail and password in the window (MFA code if needed).
-  After that only the tokens in %USERPROFILE%\\.garminconnect are used; the password is not stored.
+  After that only the tokens in ~/.garminconnect (Windows: %USERPROFILE%\\.garminconnect) are used; the password is not stored.
 """
 from __future__ import annotations
 
@@ -142,7 +142,7 @@ def login(interactive: bool = True):
         return g
     except Exception:
         if not interactive:
-            print("GARMIN-CALENDAR: login needed – double-click garmin_calendar.cmd once")
+            print("GARMIN-CALENDAR: login needed – run garmin_calendar (.cmd on Windows, .command on macOS/Linux) once")
             sys.exit(3)
         print("First login to Garmin Connect (the password is not stored, only the tokens).")
         email = input("E-mail: ").strip()

@@ -1,6 +1,6 @@
 """Saves your Garmin Connect Personal API key on this computer (hidden input, never shown or sent anywhere).
 
-Double-click save_garmin_key.cmd, or run:  uv run tools/save_garmin_key.py
+Double-click save_garmin_key.cmd (Windows) or save_garmin_key.command (macOS/Linux), or run:  uv run tools/save_garmin_key.py
 
 The key is written to ~/.config/garmin/connect-personal-api-key – outside this project folder, so it can
 never end up in git. garmin_sync.py and garmin_mcp.py read it from there automatically.
@@ -37,7 +37,7 @@ def main() -> int:
     except OSError:
         pass
     os.replace(tmp, KEY_FILE)
-    print("Saved. You can now run sync_now.cmd to load your Garmin data.")
+    print("Saved. You can now run sync_now (.cmd on Windows, .command on macOS/Linux) to load your Garmin data.")
     return 0
 
 
