@@ -45,6 +45,9 @@ Local web page with recovery, plan, session analysis, week and trends. Runs only
   “Back to today”. Past days show the actual weather of that day and the avalanche report that was valid then;
   both are stored once in `data/conditions/YYYY-MM-DD.json` (git-ignored) and read from there afterwards.
   Yesterday is filled in automatically whenever the dashboard fetches the live weather.
+- **Check-in:** below today's plan – legs, motivation, stress (0–10), session effort RPE (1–10) and a niggle (0–10 +
+  where, only if something hurts), plus a note. Tap a value, tap again to clear; saved automatically to
+  `data/checkins.json` (private). Works for past days via the day picker, not for future days; read-only on the phone page.
 - **Plan sessions:** a plan day can hold `sessions` (see `COACHING_WITH_CLAUDE.md`) – shown as numbered parts with
   steps and notes; exercises appear as a checklist you tick off during the workout (kept in the browser for 14 days).
   Plans without `sessions` are split from `details` automatically ("Then strength 30 min: …" becomes an exercise list).
@@ -97,6 +100,7 @@ status = green/yellow/orange/red – deliberately separate.
 | `conditions.py` | weather (Open-Meteo) and avalanche report (avalanche.report) – **the only internet access**, no account, no personal data; live data at most every 30 minutes, past days once (then from `data/conditions/`) |
 | `index.html`, `app.js`, `style.css` | the page |
 | `vendor\chart.umd.min.js` | Chart.js 4.4.7 (local, MIT licence) |
+| `../data/checkins.json` | daily check-ins (written by the dashboard) |
 | `.cache\sessions.json` | stored analyses (new runs are analysed in the background on start) |
 | `.port` | current port |
 

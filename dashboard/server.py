@@ -10,12 +10,13 @@ Start:  uv run dashboard/server.py            (port 8050 or the next free one)
 
 Binds to 127.0.0.1 only. Reads the data fresh on every API call and never writes
 to coach/ or the Garmin files in data/ (only the cache dashboard/.cache/ and the weather/avalanche
-archive data/conditions/, one small file per day).
+archive data/conditions/, one small file per day, and the daily check-ins in data/checkins.json).
 GET /api/progress: metrics of all interval sessions; GET /api/conditions[?date=YYYY-MM-DD]: weather + avalanche
 report (internet; past days from data/conditions/ or the archives, see conditions.py).
 GET /api/session?id=<activity_id> analyses the FIT file of an activity (session analysis, see session.py; needs
 fitparse). POST /api/sync runs garmin_sync.py via uv in the background (that one writes data/): only from
 127.0.0.1, only one run at a time (otherwise 409), time limit 5 min. GET /api/sync shows the status.
+GET /api/checkins and POST /api/checkin (same protection as /api/sync): daily check-in in data/checkins.json.
 """
 from __future__ import annotations
 
@@ -414,7 +415,55 @@ def _conditions(day: str | None = None):
     return conditions.conditions_for(day)
 
 
+# ---------------------------------------------------------------- Daily check-in (data/checkins.json)
+CHECKIN_FIELDS = {"legs": (0, 10), "rpe": (1, 10), "motivation": (0, 10), "stress": (0, 10), "niggle": (0, 10)}
+CHECKIN_LOCK = threading.Lock()
+
+
+def _checkin_file() -> Path:
+    return BASE / "data" / "checkins.json"
+
+
+def read_checkins() -> dict:
+    r = read_json(_checkin_file())
+    if not r.get("ok"):
+        return {"ok": True, "data": []}  # no check-ins yet
+    return {"ok": True, "data": r["data"] if isinstance(r["data"], list) else [], "changed": r.get("changed")}
+
+
+def save_checkin(entry: dict) -> tuple[int, dict]:
+    """One entry per day: {date, legs, rpe, motivation, stress, niggle, niggle_where, note, saved}. Empty = not set."""
+    day = str(entry.get("date") or "")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) or day > datetime.now().strftime("%Y-%m-%d"):
+        return 400, {"ok": False, "error": "invalid date (no future days)"}
+    clean = {"date": day}
+    for k, (lo, hi) in CHECKIN_FIELDS.items():
+        v = entry.get(k)
+        if v is None or v == "":
+            continue
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not lo <= v <= hi:
+            return 400, {"ok": False, "error": f"{k} must be {lo}–{hi}"}
+        clean[k] = int(v)
+    for k, n in (("niggle_where", 60), ("note", 300)):
+        v = str(entry.get(k) or "").strip()
+        if v:
+            clean[k] = v[:n]
+    clean["saved"] = datetime.now().isoformat(timespec="minutes")
+    with CHECKIN_LOCK:
+        rows = [x for x in read_checkins()["data"] if isinstance(x, dict) and x.get("date") != day]
+        if len(clean) > 2:  # something entered; otherwise the day is removed
+            rows.append(clean)
+        rows.sort(key=lambda x: x.get("date", ""))
+        f = _checkin_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, f)
+    return 200, {"ok": True, "entry": clean if len(clean) > 2 else None}
+
+
 API = {
+    "/api/checkins": read_checkins,
     "/api/progress": _progress,
     "/api/conditions": _conditions,
     "/api/plan": lambda: read_json(BASE / "coach" / "training_plan.json"),
@@ -450,7 +499,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0].split("#", 1)[0]
-        if path != "/api/sync":
+        if path not in ("/api/sync", "/api/checkin"):
             return self._send(404, "Not found".encode("utf-8"), "text/plain; charset=utf-8")
         # Only from this computer. Protection against other websites: the custom header forces a
         # CORS preflight that this server never allows; additionally check Host and Origin.
@@ -462,7 +511,13 @@ class Handler(BaseHTTPRequestHandler):
                 or (origin and origin.split("//", 1)[-1] not in allowed)):
             return self._send(403, "Forbidden".encode("utf-8"), "text/plain; charset=utf-8")
         try:
-            code, data = start_sync()
+            if path == "/api/checkin":
+                size = int(self.headers.get("Content-Length") or 0)
+                if not 0 < size <= 4096:
+                    raise ValueError("invalid request size")
+                code, data = save_checkin(json.loads(self.rfile.read(size).decode("utf-8")))
+            else:
+                code, data = start_sync()
         except Exception as e:
             code, data = 500, {"ok": False, "error": str(e)}
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")

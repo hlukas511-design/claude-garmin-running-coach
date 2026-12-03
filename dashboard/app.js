@@ -232,12 +232,12 @@ async function load() {
   snapPromise = null; // snapshot: read the (possibly republished) file again
   const btn = $("reload-btn");
   btn.classList.add("loading"); btn.setAttribute("aria-busy", "true");
-  const [plan, act, days, status] = await Promise.all([
-    fetchJson("/api/plan"), fetchJson("/api/activities"), fetchJson("/api/days"), fetchJson("/api/status"),
+  const [plan, act, days, status, checkins] = await Promise.all([
+    fetchJson("/api/plan"), fetchJson("/api/activities"), fetchJson("/api/days"), fetchJson("/api/status"), fetchJson("/api/checkins"),
   ]);
   evaluationFetched.clear(); // fetch session analyses again on the next render
   progressData = null;
-  lastData = { plan, act, days, status };
+  lastData = { plan, act, days, status, checkins };
   renderAll();
   setTimeout(() => { btn.classList.remove("loading"); btn.removeAttribute("aria-busy"); }, 300);
   loading = false;
@@ -308,7 +308,7 @@ async function startSync() {
 }
 
 /* ------------------------------------------------------------ Preparation */
-function prepare({ plan, act, days, status }) {
+function prepare({ plan, act, days, status, checkins }) {
   const p = plan && plan.ok && plan.data && typeof plan.data === "object" ? plan.data : null;
   const activities = (act && act.ok && Array.isArray(act.data) ? act.data : [])
     .filter((a) => a && parseDate(a.date) && a.type !== "incident_detected")
@@ -328,6 +328,7 @@ function prepare({ plan, act, days, status }) {
     activities, activitiesAll, dayMap, actsPerDay, status: status && status.ok ? status : null, athlete,
     zones: zoneList(athlete), planDays, planMap: new Map(planDays.map((t) => [t.date, t])),
     today: viewDate(), realToday: today(), isToday: key(viewDate()) === key(today()),
+    checkMap: new Map((checkins && checkins.ok && Array.isArray(checkins.data) ? checkins.data : []).filter((c) => c && c.date).map((c) => [c.date, c])),
   };
 }
 
@@ -339,7 +340,7 @@ function renderAll() {
   lastD = D;
   const parts = [
     ["daynav", renderDayNav], ["sync-chip", renderSyncChip], ["season-row", renderSeasonLine],
-    ["readiness-content", renderReadiness], ["today-content", renderToday], ["conditions", renderConditions], ["week-days", renderWeek],
+    ["readiness-content", renderReadiness], ["today-content", renderToday], ["checkin", renderCheckin], ["conditions", renderConditions], ["week-days", renderWeek],
     ["trends", renderTrendTabs], ["act-table", renderTable], ["footer", renderFooter],
   ];
   for (const [id, fn] of parts) {
@@ -404,6 +405,7 @@ function setViewDay(d) {
     } catch { /* ignore */ }
   }
   weekSelected = null;
+  ciDraft = null;
   renderAll();
 }
 function renderDayNav(D) {
@@ -1390,6 +1392,87 @@ function actDetail(a, D) {
   </div>`;
 }
 
+/* ------------------------------------------------------------ Daily check-in (data/checkins.json via POST /api/checkin)
+   Tap a value to set it, tap it again to clear it; saved automatically. Read-only in the phone snapshot. */
+const CI_FIELDS = [
+  { k: "legs", label: "Legs", lo: 0, hi: 10, ends: ["heavy", "fresh"], good: "high" },
+  { k: "motivation", label: "Motivation", lo: 0, hi: 10, ends: ["low", "high"], good: "high" },
+  { k: "stress", label: "Stress", lo: 0, hi: 10, ends: ["none", "very high"], good: "low", info: "Life stress: study, job, everything outside training" },
+  { k: "rpe", label: "Session effort (RPE)", lo: 1, hi: 10, ends: ["very easy", "maximal"], good: null, info: "How hard today's training felt overall (Borg CR10)" },
+  { k: "niggle", label: "Niggle", lo: 0, hi: 10, ends: ["nothing", "severe"], good: "low", info: "Only if something hurts – 0 or empty = all good" },
+];
+let ciDraft = null, ciTimer = 0;
+function ciTone(f, v) {
+  if (!isNum(v) || !f.good) return "";
+  const bad = f.good === "high" ? 1 - v / 10 : v / 10;
+  return bad <= 0.35 ? "good" : bad <= 0.6 ? "warn" : "bad";
+}
+function renderCheckin(D) {
+  const el = $("checkin"), d = D.today, k = key(d), rel = dayRel(d);
+  $("ci-date").textContent = rel ? rel : fDate(d, { weekday: "short", day: "numeric", month: "short" });
+  if (d > D.realToday) { el.innerHTML = `<p class="muted small">The check-in opens on the day itself.</p>`; $("ci-status").textContent = ""; return; }
+  const e = ciDraft && ciDraft.date === k ? ciDraft : { ...(D.checkMap.get(k) || { date: k }) };
+  const day = D.planMap.get(k), ro = !!SNAP_URL;
+  const fields = CI_FIELDS.map((f) => {
+    const v = e[f.k], nums = []; for (let n = f.lo; n <= f.hi; n++) nums.push(n);
+    const hint = f.k === "rpe" && day && day.rpe ? `planned ${day.rpe}` : `${f.lo} ${f.ends[0]} · ${f.hi} ${f.ends[1]}`;
+    const scale = ro
+      ? `<span class="ci-value ${ciTone(f, v)}">${isNum(v) ? v : "–"}</span>`
+      : `<div class="ci-scale" role="radiogroup" aria-label="${esc(f.label)} ${f.lo} to ${f.hi}">${nums.map((n) => `<button type="button" role="radio" aria-checked="${v === n}" data-ci="${f.k}" data-v="${n}" class="${v === n ? `on ${ciTone(f, n)}` : ""}">${n}</button>`).join("")}</div>`;
+    return `<div class="ci-field${ro ? " ro" : ""}" data-field="${f.k}">
+      <div class="ci-head"><span class="ci-label"${f.info ? ` title="${esc(f.info)}"` : ""}>${esc(f.label)}</span><span class="ci-hint">${esc(hint)}</span></div>
+      ${scale}
+      ${f.k === "niggle" && (isNum(v) && v > 0 || e.niggle_where) ? (ro ? `<span class="ci-where">${esc(e.niggle_where || "")}</span>` : `<input class="ci-text" data-ci-text="niggle_where" maxlength="60" placeholder="Where? (e.g. left calf)" value="${esc(e.niggle_where || "")}">`) : ""}
+    </div>`;
+  }).join("");
+  const note = ro ? (e.note ? `<p class="ci-note-ro">${esc(e.note)}</p>` : "")
+    : `<input class="ci-text ci-note" data-ci-text="note" maxlength="300" placeholder="Note (optional) – sleep, how the session went, anything the coach should know" value="${esc(e.note || "")}">`;
+  el.innerHTML = `<div class="ci-grid">${fields}</div>${note}${ro ? `<p class="muted small">Read-only here – enter the check-in in the dashboard on your PC.</p>` : ""}`;
+  if (!ciDraft || ciDraft.date !== k) $("ci-status").textContent = e.saved ? `saved ${String(e.saved).slice(11, 16)}` : "";
+}
+async function saveCheckin(entry) {
+  const st = $("ci-status");
+  st.textContent = "saving …"; st.classList.remove("err");
+  let r = null, data = null;
+  try {
+    r = await fetch("/api/checkin", { method: "POST", headers: { "X-Dashboard": "1", "Content-Type": "application/json" }, body: JSON.stringify(entry), cache: "no-store" });
+    data = await r.json();
+  } catch { data = { ok: false, error: "Server not reachable" }; }
+  if (!data || !data.ok) { st.textContent = `not saved – ${(data && data.error) || `HTTP ${r && r.status}`}`; st.classList.add("err"); return; }
+  const list = (lastData.checkins && Array.isArray(lastData.checkins.data) ? lastData.checkins.data : []).filter((c) => c.date !== entry.date);
+  if (data.entry) list.push(data.entry);
+  lastData.checkins = { ok: true, data: list };
+  if (lastD) lastD.checkMap = new Map(list.map((c) => [c.date, c]));
+  if (ciDraft && ciDraft.date === entry.date && data.entry) ciDraft.saved = data.entry.saved;
+  st.textContent = data.entry ? `saved ${String(data.entry.saved).slice(11, 16)}` : "cleared";
+}
+function initCheckin() {
+  const el = $("checkin");
+  const draft = () => {
+    const k = key(lastD.today);
+    if (!ciDraft || ciDraft.date !== k) ciDraft = { ...(lastD.checkMap.get(k) || { date: k }) };
+    return ciDraft;
+  };
+  const queue = (ms) => { clearTimeout(ciTimer); const e = { ...ciDraft }; ciTimer = setTimeout(() => saveCheckin(e), ms); };
+  el.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-ci]");
+    if (!b || !lastD || SNAP_URL) return;
+    const e = draft(), f = b.dataset.ci, v = +b.dataset.v;
+    if (e[f] === v) delete e[f]; else e[f] = v;
+    if (f === "niggle" && !(e.niggle > 0)) delete e.niggle_where;
+    renderCheckin(lastD);
+    const again = el.querySelector(`button[data-ci="${f}"][data-v="${v}"]`); if (again) again.focus();
+    queue(300);
+  });
+  el.addEventListener("input", (ev) => {
+    const t = ev.target.closest("[data-ci-text]");
+    if (!t || !lastD || SNAP_URL) return;
+    draft()[t.dataset.ciText] = t.value;
+    $("ci-status").textContent = "…";
+    queue(900);
+  });
+}
+
 /* ------------------------------------------------------------ Tooltips: one card style for charts and hover texts
    Hover texts: every element with title="…" shows the dashboard card instead of the browser's box (the title is
    moved to data-tip on first hover). Optional data-tip-head = bold first line; "\n" = new line;
@@ -1530,6 +1613,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initDayNav();
   initTips();
   initExercises();
+  initCheckin();
   $("sync-btn").addEventListener("click", startSync);
   $("all-act").addEventListener("change", (e) => { showAllActs = e.target.checked; if (lastD) renderTable(lastD); });
   document.querySelectorAll("#last-switcher button").forEach((b) => b.addEventListener("click", () => {

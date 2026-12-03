@@ -848,3 +848,39 @@ figure.chart figcaption .muted { font-weight: 400; }
 @media (hover: none) { .ex:hover { box-shadow: 0 0 0 1px var(--line); } .sessions:not(.many) .ex:hover { box-shadow: none; } }
 @media (max-width: 760px) { .sessions.many .sess { padding: 10px 12px; } .ex { font-size: var(--t-sm); } }
 .week-detail .sessions.many .sess, .week-detail .sessions:not(.many) .ex { background: var(--surface); }
+
+/* ------------------------------------------------------------ Daily check-in */
+.checkin-card .card-head { margin-bottom: 12px; }
+.ci-status { font-size: var(--t-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ci-status.err { color: var(--crit-ink); font-weight: 600; }
+.ci-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px 28px; }
+.ci-field { min-width: 0; }
+.ci-field.ro { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ci-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.ci-field.ro .ci-head { margin: 0; flex: 1; }
+.ci-label { font-weight: 600; font-size: var(--t-sm); }
+.ci-hint { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.ci-scale { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 3px; }
+[data-field="rpe"] .ci-scale { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.ci-scale button {
+  height: 34px; min-width: 0; border: 0; border-radius: 7px; background: var(--surface-2); color: var(--ink-2);
+  font: 600 var(--t-sm)/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer; padding: 0;
+}
+.ci-scale button:not(.on):hover { background: var(--surface-3); color: var(--ink); }
+.ci-scale button.on { background: var(--ink); color: var(--page); }
+.ci-scale button.on.good { background: var(--good); color: #fff; }
+.ci-scale button.on.warn { background: var(--warn); color: #1b1300; }
+.ci-scale button.on.bad { background: var(--crit); color: #fff; }
+.ci-value { font-size: var(--t-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ci-value.good { color: var(--good-ink); } .ci-value.warn { color: var(--warn-ink); } .ci-value.bad { color: var(--crit-ink); }
+.ci-text {
+  width: 100%; height: 36px; margin-top: 6px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--surface-2);
+  color: var(--ink); font: 400 var(--t-sm) var(--font); box-shadow: inset 0 0 0 1px var(--line);
+}
+.ci-text:focus { outline: 2px solid var(--focus); outline-offset: 0; }
+.ci-note { margin-top: 14px; }
+.ci-where, .ci-note-ro { font-size: var(--t-sm); color: var(--ink-2); }
+.ci-note-ro { margin-top: 10px; }
+@media (max-width: 760px) { .ci-scale button { height: 38px; font-size: 13px; } .ci-grid { gap: 14px; } }
+@media (hover: none) { .ci-scale button:not(.on):hover { background: var(--surface-2); color: var(--ink-2); } }
+.checkin-card h2.card-title { margin-bottom: 0; }

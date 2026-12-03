@@ -48,6 +48,12 @@ builds the watch workouts from it (dashboard Sync button and the daily sync), an
 the calendar, all-day, shown as free, without reminders). Notes in a Claude project or `coach/athlete_profile.md`
 only log what was done; they never repeat session details, so nothing can drift apart.
 
+## Daily check-ins (`data/checkins.json`)
+The athlete enters them in the dashboard: one entry per day `{date, legs 0–10, motivation 0–10, stress 0–10,
+rpe 1–10 (session effort), niggle 0–10, niggle_where, note}` – every field optional. Read them at every check-in and
+session evaluation next to HRV, resting HR and sleep: legs or motivation low for 2–3 days, stress high, or RPE clearly
+above the planned RPE are early signs of fatigue → reduce load. A niggle above 3 → follow the agreed pain rule.
+
 ## Training plan schema (`coach/training_plan.json`)
 Read the current file first, change it, write it back as valid JSON (UTF-8, 2-space indent).
 
