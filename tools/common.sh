@@ -1,5 +1,6 @@
-# Shared helpers for the macOS/Linux launchers (*.command). Sourced, not run directly.
-cd "$(dirname "$0")" || exit 1
+# Shared helpers for the macOS/Linux launchers (mac-linux/*.command). Sourced, not run directly.
+# The launchers live in mac-linux/, the project folder is one level up.
+cd "$(dirname "$0")/.." || exit 1
 PROJECT_DIR="$(pwd)"
 
 pause() {

@@ -24,19 +24,19 @@ cycling – whatever they do). Work through the steps below in order. Rules for 
 ## Step 1 – Technical check
 
 First find out the **operating system** (look at the folder path or ask: Windows, Mac or Linux). Every helper
-exists twice – use only the matching one and only mention that one:
+exists twice – in the folder `windows` and in the folder `mac-linux`; use only the matching one and only mention that one:
 
 | Action | Windows (double-click) | macOS (double-click) · Linux (`./name` in a terminal) |
 |---|---|---|
-| save the Garmin key | `save_garmin_key.cmd` | `save_garmin_key.command` |
-| sync now | `sync_now.cmd` | `sync_now.command` |
-| start / stop the dashboard | `start_dashboard.cmd` / close its window | `start_dashboard.command` / `stop_dashboard.command` |
-| watch workouts, Garmin login | `garmin_calendar.cmd` | `garmin_calendar.command` |
-| daily automatic sync on / off | `setup_task.ps1` / `remove_task.ps1` | `setup_daily_sync.command` / `remove_daily_sync.command` |
+| save the Garmin key | `windows\save_garmin_key.cmd` | `mac-linux/save_garmin_key.command` |
+| sync now | `windows\sync_now.cmd` | `mac-linux/sync_now.command` |
+| start / stop the dashboard | `windows\start_dashboard.cmd` / close its window | `mac-linux/start_dashboard.command` / `mac-linux/stop_dashboard.command` |
+| watch workouts, Garmin login | `windows\garmin_calendar.cmd` | `mac-linux/garmin_calendar.command` |
+| daily automatic sync on / off | `windows\setup_task.ps1` / `windows\remove_task.ps1` | `mac-linux/setup_daily_sync.command` / `mac-linux/remove_daily_sync.command` |
 
 On **macOS** the first double-click on a downloaded `.command` file may be blocked ("unidentified developer"):
 right-click the file → **Open** → **Open**, once per file. If a file does not start at all, ask them to open
-Terminal and run `chmod +x <path of this folder>/*.command`. Recommend a folder outside Documents/Desktop/iCloud
+Terminal and run `chmod +x <path of this folder>/mac-linux/*.command`. Recommend a folder outside Documents/Desktop/iCloud
 (e.g. their home folder), otherwise macOS keeps asking for access permissions for the daily sync.
 
 Check in this order and only explain the parts that are missing:
@@ -56,9 +56,9 @@ Check in this order and only explain the parts that are missing:
    Afterwards check that `data/activities_summary.csv`, `data/days_summary.csv` and `data/last_sync.txt` exist.
 4. **Daily automatic sync (recommended):**
    - Windows: ask them to open PowerShell and run
-     `powershell -ExecutionPolicy Bypass -File "<full path of this folder>\setup_task.ps1"` – fill in the full path
+     `powershell -ExecutionPolicy Bypass -File "<full path of this folder>\windows\setup_task.ps1"` – fill in the full path
      for them. It prints `Task 'Garmin Sync' set up.`
-   - macOS/Linux: start **`setup_daily_sync.command`** (launchd on macOS, a systemd user timer or cron on Linux).
+   - macOS/Linux: start **`mac-linux/setup_daily_sync.command`** (launchd on macOS, a systemd user timer or cron on Linux).
      If macOS asks whether uv may access the folder, click Allow.
 5. **Settings:** you will write `settings.json` in step 4 (the person does not need to do anything now).
 
@@ -198,8 +198,8 @@ Use the templates in this folder and the schema in `COACHING_WITH_CLAUDE.md`:
 ## Step 5 – Finish
 
 1. Ask them to start **`start_dashboard`** (the browser opens the dashboard). Optional shortcut – Windows:
-   right-click `start_dashboard.cmd` → *Show more options* → *Send to* → *Desktop*; macOS: drag
-   `start_dashboard.command` into the Dock (right side) or make an alias on the desktop.
+   right-click `windows\start_dashboard.cmd` → *Show more options* → *Send to* → *Desktop*; macOS: drag
+   `mac-linux/start_dashboard.command` into the Dock (right side) or make an alias on the desktop.
 2. If they want workouts on the watch: start **`garmin_calendar`** once and log in with their Garmin
    account in that window (the password is entered only there; only login tokens are kept). Afterwards the
    dashboard's **Sync** button uploads changed workouts automatically.

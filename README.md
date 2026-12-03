@@ -40,7 +40,7 @@ requests for weather (Open-Meteo) and the avalanche report.
    is missing.)
 
    Claude then guides you through everything, one step at a time, with the helpers for your system
-   (Windows: `.cmd` files, macOS/Linux: `.command` files – see the table below):
+   (Windows: folder `windows`, macOS/Linux: folder `mac-linux` – see the table below):
    - installing the helper program **uv** (one command that Claude gives you),
    - creating your **Garmin API key** and saving it with `save_garmin_key` – you type the key only into that
      window, never into the chat,
@@ -51,11 +51,11 @@ requests for weather (Open-Meteo) and the avalanche report.
 
 | What | Windows (double-click) | macOS (double-click) · Linux (`./name` in a terminal) |
 |---|---|---|
-| save the Garmin key | `save_garmin_key.cmd` | `save_garmin_key.command` |
-| sync now | `sync_now.cmd` | `sync_now.command` |
-| start / stop the dashboard | `start_dashboard.cmd` / close its window | `start_dashboard.command` / `stop_dashboard.command` |
-| workouts to the watch | `garmin_calendar.cmd` | `garmin_calendar.command` |
-| daily automatic sync on / off | `setup_task.ps1` / `remove_task.ps1` | `setup_daily_sync.command` / `remove_daily_sync.command` |
+| save the Garmin key | `windows\save_garmin_key.cmd` | `mac-linux/save_garmin_key.command` |
+| sync now | `windows\sync_now.cmd` | `mac-linux/sync_now.command` |
+| start / stop the dashboard | `windows\start_dashboard.cmd` / close its window | `mac-linux/start_dashboard.command` / `mac-linux/stop_dashboard.command` |
+| workouts to the watch | `windows\garmin_calendar.cmd` | `mac-linux/garmin_calendar.command` |
+| daily automatic sync on / off | `windows\setup_task.ps1` / `windows\remove_task.ps1` | `mac-linux/setup_daily_sync.command` / `mac-linux/remove_daily_sync.command` |
 
 > **macOS:** the first double-click on a downloaded `.command` file may be blocked ("unidentified developer") –
 > right-click it → **Open** → **Open**, once per file. macOS support is new and not yet tested on a real Mac –
@@ -90,7 +90,7 @@ Garmin watch ──► Garmin Connect ──► garmin_sync.py ──► data/  
 | `SETUP_WITH_CLAUDE.md` | Claude | the guided first setup and coaching interview |
 | `COACHING_WITH_CLAUDE.md` | Claude | the weekly routine, session evaluation and the plan file format |
 | `coach/athlete_profile.example.md`, `coach/training_plan.example.json`, `settings.example.json` | Claude / you | templates for your private files |
-| `*.cmd`, `*.ps1` (Windows) · `*.command` (macOS/Linux) | you | double-click helpers (table above) |
+| `windows\` (`.cmd`, `.ps1`) · `mac-linux/` (`.command`) | you | double-click helpers (table above) |
 
 
 ## Manual setup (for technical users)
@@ -101,16 +101,16 @@ Garmin watch ──► Garmin Connect ──► garmin_sync.py ──► data/  
    then run `uv run tools/save_garmin_key.py` – or put it into `~/.config/garmin/connect-personal-api-key` or the
    environment variable `GARMIN_PERSONAL_API_KEY`. Keep it out of this folder.
 3. **First sync:** `uv run garmin_sync.py` (loads 365 days into `data/`). Daily automatic sync (06:30 and at
-   login, missed runs are caught up): Windows `powershell -ExecutionPolicy Bypass -File .\setup_task.ps1`
-   (remove: `remove_task.ps1`); macOS (launchd) and Linux (systemd user timer, otherwise cron)
-   `./setup_daily_sync.command` (remove: `./remove_daily_sync.command`).
+   login, missed runs are caught up): Windows `powershell -ExecutionPolicy Bypass -File .\windows\setup_task.ps1`
+   (remove: `windows\remove_task.ps1`); macOS (launchd) and Linux (systemd user timer, otherwise cron)
+   `./mac-linux/setup_daily_sync.command` (remove: `./mac-linux/remove_daily_sync.command`).
 4. **Settings:** copy `settings.example.json` to `settings.json` and enter your places and avalanche regions.
 5. **Profile and plan:** copy `coach/athlete_profile.example.md` → `coach/athlete_profile.md` and
    `coach/training_plan.example.json` → `coach/training_plan.json` and fill them in (format in
    `COACHING_WITH_CLAUDE.md`). Use the same HR zones as your running zones in Garmin Connect.
-6. **Dashboard:** `start_dashboard.cmd` / `./start_dashboard.command` or `uv run dashboard/server.py --open`. Details in
+6. **Dashboard:** `windows\start_dashboard.cmd` / `./mac-linux/start_dashboard.command` or `uv run dashboard/server.py --open`. Details in
    [`dashboard/README.md`](dashboard/README.md).
-7. **Workouts on the watch (optional):** `garmin_calendar.cmd` / `./garmin_calendar.command` / `uv run garmin_calendar.py`. The first run asks for
+7. **Workouts on the watch (optional):** `windows\garmin_calendar.cmd` / `./mac-linux/garmin_calendar.command` / `uv run garmin_calendar.py`. The first run asks for
    your Garmin Connect e-mail and password in the console; only login tokens are kept in
    `~/.garminconnect` (Windows: `%USERPROFILE%\.garminconnect`, outside this folder). This part uses the unofficial
    [garminconnect](https://github.com/cyberjunky/python-garminconnect) library.

@@ -4,11 +4,11 @@ Local web page with recovery, plan, session analysis, week and trends. Runs only
 (`127.0.0.1`) and never changes files in `data\` or `coach\`.
 
 ## Start and stop
-- **Start:** Windows: double-click `start_dashboard.cmd` (or a desktop shortcut to it). macOS: double-click
-  `start_dashboard.command`. Linux: `./start_dashboard.command`.
+- **Start:** Windows: double-click `windows\start_dashboard.cmd` (or a desktop shortcut to it). macOS: double-click
+  `mac-linux/start_dashboard.command`. Linux: `./mac-linux/start_dashboard.command`.
   If the server is not running yet, it starts in a minimised window "Training dashboard" and the browser opens
   `http://127.0.0.1:8050/`. If it is already running, only the browser opens.
-- **Stop:** macOS/Linux: `stop_dashboard.command` (the server runs in the background, log in `dashboard/server.log`).
+- **Stop:** macOS/Linux: `mac-linux/stop_dashboard.command` (the server runs in the background, log in `dashboard/server.log`).
   Windows: close the window "Training dashboard" in the taskbar. Without a visible window, in PowerShell:
   ```powershell
   Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -like '*dashboard\server.py*' | ForEach-Object { Stop-Process -Id $_.ProcessId }

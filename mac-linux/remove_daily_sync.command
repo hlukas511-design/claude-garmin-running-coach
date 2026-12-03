@@ -1,6 +1,6 @@
 #!/bin/sh
-# Removes the daily automatic Garmin sync again (macOS/Linux). Windows: remove_task.ps1.
-. "$(dirname "$0")/tools/common.sh"
+# Removes the daily automatic Garmin sync again (macOS/Linux). Windows: windows\remove_task.ps1.
+. "$(dirname "$0")/../tools/common.sh"
 LABEL="com.claude-garmin-running-coach.sync"
 if [ "$(uname)" = "Darwin" ]; then
   PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Starts the training dashboard (if not running yet) and opens the browser. macOS: double-click. Linux: ./start_dashboard.command
-. "$(dirname "$0")/tools/common.sh"
+# Starts the training dashboard (if not running yet) and opens the browser. macOS: double-click. Linux: ./mac-linux/start_dashboard.command
+. "$(dirname "$0")/../tools/common.sh"
 find_uv
 PORT_FILE="dashboard/.port"
 
@@ -24,7 +24,7 @@ while [ $i -lt 60 ]; do
   if running; then
     open_url "http://127.0.0.1:$PORT/"
     echo "Running at http://127.0.0.1:$PORT/ – it keeps running in the background."
-    echo "To stop it: stop_dashboard.command"
+    echo "To stop it: mac-linux/stop_dashboard.command"
     exit 0
   fi
 done

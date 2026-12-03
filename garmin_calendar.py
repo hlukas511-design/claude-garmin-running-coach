@@ -4,7 +4,7 @@
 # ///
 """Puts the sessions from coach/training_plan.json as workouts into the Garmin Connect calendar.
 
-Usage (or double-click garmin_calendar.cmd on Windows / garmin_calendar.command on macOS and Linux):
+Usage (or double-click windows\garmin_calendar.cmd on Windows / mac-linux/garmin_calendar.command on macOS and Linux):
   uv run garmin_calendar.py              add (or update) all plan days from today
   uv run garmin_calendar.py --test       only show what would be added (no login, nothing is changed)
   uv run garmin_calendar.py --remove  delete all upcoming workouts created by this script

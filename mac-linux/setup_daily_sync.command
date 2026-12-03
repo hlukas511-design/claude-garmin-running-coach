@@ -1,8 +1,8 @@
 #!/bin/sh
 # Sets up the daily automatic Garmin sync on macOS (launchd) or Linux (systemd user timer, otherwise cron):
-# every day at 06:30 and shortly after login; missed runs are caught up. Windows: use setup_task.ps1 instead.
+# every day at 06:30 and shortly after login; missed runs are caught up. Windows: use windows\setup_task.ps1 instead.
 # Option: --dry-run  only shows what would be installed.
-. "$(dirname "$0")/tools/common.sh"
+. "$(dirname "$0")/../tools/common.sh"
 find_uv
 DRY=""; [ "$1" = "--dry-run" ] && DRY=1
 LABEL="com.claude-garmin-running-coach.sync"

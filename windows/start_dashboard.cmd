@@ -1,7 +1,8 @@
 @echo off
+for %%I in ("%~dp0..") do set "ROOT=%%~fI"
 rem Starts the training dashboard (if not running yet) and opens the browser.
 setlocal
-set "DASH=%~dp0dashboard"
+set "DASH=%ROOT%\dashboard"
 set "UV=%USERPROFILE%\.local\bin\uv.exe"
 if not exist "%UV%" set "UV=uv"
 set "PORT="

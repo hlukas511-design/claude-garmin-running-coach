@@ -398,7 +398,7 @@ def start_sync() -> tuple[int, dict]:
         start = time.time()
         SYNC.update(running=True, started=datetime.now().isoformat(timespec="seconds"), finished=None,
                     exitcode=None, timeout=False, error_line=None, output=[], calendar=None, calendar_error=None)
-        # same call as sync_now.cmd: uv run garmin_sync.py in the project folder
+        # same call as windows\sync_now.cmd: uv run garmin_sync.py in the project folder
         threading.Thread(target=_sync_run, args=([uv, "run", str(script)], start), daemon=True).start()
     return 202, {"ok": True, **{k: v for k, v in SYNC.items() if k != "output"}, "output": []}
 
@@ -632,7 +632,7 @@ def main():
     print(f"Training dashboard running at {url}")
     print(f"Data folder: {BASE}")
     print("To stop: close this window or press Ctrl+C." if sys.platform == "win32"
-          else "To stop: stop_dashboard.command or Ctrl+C.")
+          else "To stop: mac-linux/stop_dashboard.command or Ctrl+C.")
     if args.open:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:

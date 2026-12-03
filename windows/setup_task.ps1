@@ -1,10 +1,10 @@
 # Sets up the scheduled task "Garmin Sync" (no admin rights, for the logged-in user).
 # Daily 06:30 + at logon (2 min delay), missed starts are caught up,
 # also runs on battery, without a visible window (uvw.exe = windowless uv).
-# Usage: powershell -ExecutionPolicy Bypass -File .\setup_task.ps1
+# Usage: powershell -ExecutionPolicy Bypass -File .\windows\setup_task.ps1
 $ErrorActionPreference = 'Stop'
 $name   = 'Garmin Sync'
-$dir    = $PSScriptRoot
+$dir    = Split-Path -Parent $PSScriptRoot  # project folder (this script lives in windows\)
 $script = Join-Path $dir 'garmin_sync.py'
 $uvw    = Join-Path $env:USERPROFILE '.local\bin\uvw.exe'
 $user   = "$env:USERDOMAIN\$env:USERNAME"
