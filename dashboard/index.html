@@ -21,6 +21,19 @@
       <a href="#activities" data-target="activities">Activities</a>
     </nav>
     <div class="head-right">
+      <div id="daynav" class="daynav">
+        <button id="day-prev" type="button" class="dn-arrow" aria-label="Previous day" title="Previous day">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <button id="day-btn" type="button" class="dn-day" aria-haspopup="dialog" aria-expanded="false" aria-controls="cal" title="Choose a day">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+          <span id="day-text" class="dn-text">Today</span>
+        </button>
+        <button id="day-next" type="button" class="dn-arrow" aria-label="Next day" title="Next day">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+        <div id="cal" class="cal" role="dialog" aria-label="Choose a day" hidden></div>
+      </div>
       <span id="sync-chip" class="sync-chip" tabindex="0"><span class="dot" aria-hidden="true"></span><span id="sync-chip-text"><span class="garmin">Garmin · </span>…</span></span>
       <button id="sync-btn" type="button" class="btn btn-primary" aria-label="Sync Garmin">
         <span class="spinner" aria-hidden="true"></span>
@@ -37,6 +50,7 @@
 <div id="toasts" class="toasts" aria-live="polite"></div>
 
 <main>
+  <div id="view-banner" class="view-banner" role="status" hidden></div>
   <!-- Level 0: recovery as one row, below it plan and completed session side by side -->
   <div id="today" class="section today-block">
     <section class="card ready-row" aria-label="Recovery today">
@@ -44,7 +58,7 @@
     </section>
     <div class="grid-today">
       <section class="card plan-card" aria-labelledby="today-title">
-        <div class="card-head"><h1 id="today-title" class="card-title">Plan today <span id="today-date" class="muted fw-normal"></span></h1></div>
+        <div class="card-head"><h1 id="today-title" class="card-title"><span id="today-label">Plan today</span> <span id="today-date" class="muted fw-normal"></span></h1></div>
         <div id="today-content"><p class="empty">Loading …</p></div>
       </section>
       <section class="card actual-card" aria-labelledby="actual-title">

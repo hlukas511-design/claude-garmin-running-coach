@@ -9,8 +9,10 @@ Start:  uv run dashboard/server.py            (port 8050 or the next free one)
         uv run dashboard/server.py --open      (also opens the browser)
 
 Binds to 127.0.0.1 only. Reads the data fresh on every API call and never writes
-to data/ or coach/ itself (only the cache dashboard/.cache/).
-GET /api/progress: metrics of all interval sessions; GET /api/conditions: weather + avalanche report (internet).
+to coach/ or the Garmin files in data/ (only the cache dashboard/.cache/ and the weather/avalanche
+archive data/conditions/, one small file per day).
+GET /api/progress: metrics of all interval sessions; GET /api/conditions[?date=YYYY-MM-DD]: weather + avalanche
+report (internet; past days from data/conditions/ or the archives, see conditions.py).
 GET /api/session?id=<activity_id> analyses the FIT file of an activity (session analysis, see session.py; needs
 fitparse). POST /api/sync runs garmin_sync.py via uv in the background (that one writes data/): only from
 127.0.0.1, only one run at a time (otherwise 409), time limit 5 min. GET /api/sync shows the status.
@@ -405,10 +407,10 @@ def _progress():
     return session.progress(BASE)
 
 
-def _conditions():
+def _conditions(day: str | None = None):
     if conditions is None:
         return {"ok": False, "error": "Module conditions.py missing"}
-    return conditions.conditions()
+    return conditions.conditions_for(day)
 
 
 API = {
@@ -480,6 +482,17 @@ class Handler(BaseHTTPRequestHandler):
                     data = {"ok": False, "error": f"Analysis failed: {e}"}
             body = json.dumps(data, ensure_ascii=False).encode("utf-8")
             return self._send(200, body, "application/json; charset=utf-8")
+        if path == "/api/conditions":
+            day = (parse_qs(urlsplit(self.path).query).get("date") or [""])[0]
+            if day and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+                data = {"ok": False, "error": "invalid date"}
+            else:
+                try:
+                    data = _conditions(day or None)
+                except Exception as e:
+                    data = {"ok": False, "error": str(e)}
+            body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            return self._send(200, body, "application/json; charset=utf-8")
         if path in API:
             try:
                 data = API[path]()
@@ -540,6 +553,8 @@ def main():
     if args.base:
         BASE = args.base.resolve()
 
+    if conditions is not None:  # weather/avalanche archive next to the Garmin data
+        conditions.set_store(BASE / "data" / "conditions")
     if session is not None:  # keep analyses and pre-compute all runs in the background
         session.cache_file(DASH_DIR / ".cache" / "sessions.json")
         threading.Thread(target=session.precompute, args=(BASE,), daemon=True).start()

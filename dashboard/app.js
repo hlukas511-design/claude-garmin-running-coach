@@ -305,7 +305,7 @@ function prepare({ plan, act, days, status }) {
     actError: act && !act.ok ? act.error : null, daysError: days && !days.ok ? days.error : null,
     activities, activitiesAll, dayMap, actsPerDay, status: status && status.ok ? status : null, athlete,
     zones: zoneList(athlete), planDays, planMap: new Map(planDays.map((t) => [t.date, t])),
-    today: today(),
+    today: viewDate(), realToday: today(), isToday: key(viewDate()) === key(today()),
   };
 }
 
@@ -316,7 +316,7 @@ function renderAll() {
   D.pmc = computePmc(D);
   lastD = D;
   const parts = [
-    ["sync-chip", renderSyncChip], ["season-row", renderSeasonLine],
+    ["daynav", renderDayNav], ["sync-chip", renderSyncChip], ["season-row", renderSeasonLine],
     ["readiness-content", renderReadiness], ["today-content", renderToday], ["conditions", renderConditions], ["week-days", renderWeek],
     ["trends", renderTrendTabs], ["act-table", renderTable], ["footer", renderFooter],
   ];
@@ -348,6 +348,149 @@ function renderSyncChip(D) {
   el.title = `Last sync: ${t.toLocaleString("en-GB", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}`
     + (h > SYNC_RED_H ? `\nOlder than ${SYNC_RED_H} h – please sync.` : "");
   el.setAttribute("aria-label", el.title);
+}
+
+/* ------------------------------------------------------------ Day selection (calendar in the header)
+   The whole dashboard is drawn "as of" one day: D.today = chosen day, D.realToday = the real today.
+   Past days and tomorrow at most (plan + forecast); the day is kept in the URL (?date=YYYY-MM-DD). */
+let viewDay = (() => { const m = /[?&]date=(\d{4}-\d{2}-\d{2})/.exec(location.search); return m && parseDate(m[1]) ? m[1] : null; })();
+let calMonth = null, calFocus = null;
+function maxDay() { return addDays(today(), 1); }
+function viewDate() {
+  const d = viewDay ? parseDate(viewDay) : null;
+  if (!d) return today();
+  return d > maxDay() ? maxDay() : d;
+}
+function dayRel(d) { // "today" | "tomorrow" | "yesterday" | null
+  const n = daysBetween(today(), d);
+  return n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : null;
+}
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const fLong = (d) => fDate(d, { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== today().getFullYear() ? { year: "numeric" } : {}) });
+function setViewDay(d) {
+  if (!d) return;
+  if (d > maxDay()) d = maxDay();
+  viewDay = key(d) === key(today()) ? null : key(d);
+  try {
+    const u = new URL(location.href);
+    if (viewDay) u.searchParams.set("date", viewDay); else u.searchParams.delete("date");
+    history.replaceState(null, "", u);
+  } catch { /* ignore */ }
+  weekSelected = null;
+  renderAll();
+}
+function renderDayNav(D) {
+  const d = D.today, rel = dayRel(d);
+  $("day-text").innerHTML = `${rel ? `<span class="dn-rel">${esc(cap(rel))}</span><span class="dn-sep" aria-hidden="true"> · </span>` : ""}<span class="dn-date">${esc(fDate(d, { weekday: "short", day: "numeric", month: "short" }))}</span>`
+    + (d.getFullYear() !== today().getFullYear() ? ` <span class="dn-year">${d.getFullYear()}</span>` : "");
+  $("day-btn").classList.toggle("other", !D.isToday);
+  $("day-btn").setAttribute("aria-label", `Shown day: ${fLong(d)}. Choose a day`);
+  $("day-next").disabled = d >= maxDay();
+  const b = $("view-banner");
+  if (D.isToday) { b.hidden = true; b.innerHTML = ""; }
+  else {
+    const future = d > D.realToday;
+    b.hidden = false;
+    b.innerHTML = `<span class="vb-icon" aria-hidden="true">${future ? "→" : "◷"}</span>
+      <span class="vb-text">${future
+        ? `Looking ahead to <b>${esc(rel === "tomorrow" ? "tomorrow, " : "")}${esc(fLong(d))}</b> – plan, weather forecast and avalanche report as far as published.`
+        : `Showing <b>${esc(rel === "yesterday" ? "yesterday, " : "")}${esc(fLong(d))}</b> – recovery, plan, week and trends as of that day; weather and avalanche report are archived values.`}</span>
+      <button type="button" class="btn vb-back" data-today>Back to today</button>`;
+  }
+  if (!$("cal").hidden) renderCal();
+}
+
+function calOpen(open) {
+  const cal = $("cal"), btn = $("day-btn");
+  if (open === undefined) open = cal.hidden;
+  if (open) {
+    const d = viewDate();
+    calMonth = new Date(d.getFullYear(), d.getMonth(), 1);
+    calFocus = d;
+    renderCal();
+    cal.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    const f = cal.querySelector(".cal-d[tabindex='0']");
+    if (f) f.focus();
+  } else if (!cal.hidden) {
+    cal.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+  }
+}
+function renderCal() {
+  const D = lastD, cal = $("cal");
+  if (!calMonth) return;
+  const first = calMonth, start = mondayOf(first), max = maxDay(), now = today(), view = viewDate();
+  const lastOfMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+  const n = Math.ceil((daysBetween(start, lastOfMonth) + 1) / 7) * 7;
+  let focusKey = calFocus && calFocus.getMonth() === first.getMonth() && calFocus.getFullYear() === first.getFullYear() ? key(calFocus) : null;
+  if (!focusKey) focusKey = key(view.getMonth() === first.getMonth() && view.getFullYear() === first.getFullYear() ? view : first);
+  const heads = Array.from({ length: 7 }, (_, i) => `<span class="cal-wd" aria-hidden="true">${esc(fDate(addDays(start, i), { weekday: "narrow" }))}</span>`).join("");
+  const cells = [];
+  for (let i = 0; i < n; i++) {
+    const d = addDays(start, i), k = key(d);
+    const acts = D ? (D.actsPerDay.get(k) || []).filter(counts) : [];
+    const plan = D ? D.planMap.get(k) : null;
+    const planned = !acts.length && plan && plan.type !== "rest" && d >= now;
+    const mark = acts.length ? `<i class="cal-dot" style="--sport: var(${sportColorAct(acts[0].type)})"></i>`
+      : planned ? `<i class="cal-dot planned" style="--sport: var(${sportColorPlan(plan.type)})"></i>` : `<i class="cal-dot none"></i>`;
+    const cls = ["cal-d", d.getMonth() !== first.getMonth() ? "out" : "", k === key(now) ? "is-today" : "", k === key(view) ? "is-view" : ""].filter(Boolean).join(" ");
+    const what = acts.length ? acts.map((a) => actTypeName(a.type)).join(", ") : planned ? `planned: ${plan.title || planTypeName(plan.type)}` : "";
+    cells.push(`<button type="button" class="${cls}" data-day="${k}" ${d > max ? "disabled" : ""} tabindex="${k === focusKey ? 0 : -1}"
+      aria-label="${esc(fDate(d, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + (what ? ` – ${what}` : ""))}"${k === key(view) ? ' aria-current="date"' : ""}><span>${d.getDate()}</span>${mark}</button>`);
+  }
+  const nextOk = new Date(first.getFullYear(), first.getMonth() + 1, 1) <= max;
+  cal.innerHTML = `<div class="cal-head">
+      <button type="button" class="dn-arrow" data-m="-1" aria-label="Previous month"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <b>${esc(fDate(first, { month: "long", year: "numeric" }))}</b>
+      <button type="button" class="dn-arrow" data-m="1" aria-label="Next month" ${nextOk ? "" : "disabled"}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+    </div>
+    <div class="cal-grid">${heads}${cells.join("")}</div>
+    <div class="cal-foot">
+      <span class="cal-legend"><span><i class="cal-dot" style="--sport: var(--c-run)"></i>activity</span><span><i class="cal-dot planned" style="--sport: var(--c-run)"></i>planned</span></span>
+      <span class="cal-quick"><button type="button" class="cal-btn" data-quick="0">Today</button><button type="button" class="cal-btn" data-quick="1">Tomorrow</button></span>
+    </div>`;
+}
+function calMoveFocus(d) {
+  const max = maxDay();
+  if (d > max) d = max;
+  calFocus = d;
+  if (d.getMonth() !== calMonth.getMonth() || d.getFullYear() !== calMonth.getFullYear()) calMonth = new Date(d.getFullYear(), d.getMonth(), 1);
+  renderCal();
+  const b = $("cal").querySelector(`.cal-d[data-day="${key(d)}"]`);
+  if (b) b.focus();
+}
+function initDayNav() {
+  const cal = $("cal"), btn = $("day-btn");
+  btn.addEventListener("click", () => calOpen());
+  $("day-prev").addEventListener("click", () => setViewDay(addDays(viewDate(), -1)));
+  $("day-next").addEventListener("click", () => setViewDay(addDays(viewDate(), 1)));
+  $("view-banner").addEventListener("click", (e) => { if (e.target.closest("[data-today]")) setViewDay(today()); });
+  cal.addEventListener("click", (e) => {
+    const m = e.target.closest("[data-m]"), q = e.target.closest("[data-quick]"), d = e.target.closest(".cal-d");
+    if (m && !m.disabled) {
+      calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + +m.dataset.m, 1);
+      calFocus = null;
+      renderCal();
+      const again = cal.querySelector(`[data-m="${m.dataset.m}"]`);
+      if (again && !again.disabled) again.focus(); else { const f = cal.querySelector(".cal-d[tabindex='0']"); if (f) f.focus(); }
+    } else if (q) { calOpen(false); setViewDay(addDays(today(), +q.dataset.quick)); btn.focus(); }
+    else if (d && !d.disabled) { calOpen(false); setViewDay(parseDate(d.dataset.day)); btn.focus(); }
+  });
+  cal.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); calOpen(false); btn.focus(); return; }
+    const d = e.target.closest(".cal-d");
+    if (!d) return;
+    const cur = parseDate(d.dataset.day);
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    if (step) { e.preventDefault(); calMoveFocus(addDays(cur, step)); }
+    else if (e.key === "PageUp" || e.key === "PageDown") {
+      e.preventDefault();
+      calMoveFocus(new Date(cur.getFullYear(), cur.getMonth() + (e.key === "PageUp" ? -1 : 1), Math.min(cur.getDate(), 28)));
+    } else if (e.key === "Home" || e.key === "End") { e.preventDefault(); calMoveFocus(e.key === "Home" ? mondayOf(cur) : addDays(mondayOf(cur), 6)); }
+  });
+  document.addEventListener("mousedown", (e) => { if (!cal.hidden && !$("daynav").contains(e.target)) calOpen(false); });
+  document.addEventListener("focusin", (e) => { if (!cal.hidden && !$("daynav").contains(e.target)) calOpen(false); });
 }
 
 /* ------------------------------------------------------------ Header: season line (block · week · next race) */
@@ -445,8 +588,9 @@ function actBlock(a, day, D) {
 }
 
 function renderToday(D) {
-  const h = D.today;
-  $("today-date").textContent = fDate(h, { weekday: "long", day: "numeric", month: "long" });
+  const h = D.today, rel = dayRel(h), future = h > D.realToday;
+  $("today-label").textContent = rel ? `Plan ${rel}` : "Plan";
+  $("today-date").textContent = fLong(h);
   const day = D.planMap.get(key(h));
   const acts = D.actsPerDay.get(key(h)) || [];
   let html = "";
@@ -455,7 +599,7 @@ function renderToday(D) {
   if (!D.plan) {
     html += `<p class="empty">No training plan available${D.planError ? ` – ${esc(D.planError)}` : ""}.</p>`;
   } else if (day) {
-    if (D.readiness.level === "red" && /quality|race/.test(day.type || "") && !acts.length) {
+    if (D.isToday && D.readiness.level === "red" && /quality|race/.test(day.type || "") && !acts.length) {
       html += `<div class="banner st-red"><b>Recovery red:</b> run today's quality session easy (rule from the plan).</div>`;
     }
     html += planBlock(day, D, false).replace('<details class="more">', '<details class="more" open>');
@@ -463,16 +607,19 @@ function renderToday(D) {
     const w = D.plan.week || {};
     const start = parseDate(w.start), end = parseDate(w.end);
     const next = D.planDays.filter((t) => parseDate(t.date) > h).sort((a, b) => a.date.localeCompare(b.date))[0];
-    let text = "Nothing planned for today";
-    if (start && h < start) text += ` – the plan starts on ${fDate(start, { weekday: "long", day: "numeric", month: "long" })}`;
+    const past = h < D.realToday;
+    let text = `Nothing planned for ${D.isToday ? "today" : rel || "this day"}`;
+    if (past && start && h < start) text = "No plan entry for this day – the training plan file only holds the current plan";
+    else if (start && h < start) text += ` – the plan starts on ${fDate(start, { weekday: "long", day: "numeric", month: "long" })}`;
     else if (end && h > end) text += " – a new plan from the coach is pending";
     html += `<p class="muted">${esc(text)}.</p>`;
-    if (next) html += `<p class="small muted next">Next session ${esc(fShort(parseDate(next.date)))}:</p>` + planBlock(next, D, false);
+    if (next && !past) html += `<p class="small muted next">Next session ${esc(fShort(parseDate(next.date)))}:</p>` + planBlock(next, D, false);
   }
   $("today-content").innerHTML = html;
   $("today-actual").innerHTML = acts.length ? `<div class="completed">${acts.map((a) => actBlock(a, day, D)).join("")}</div>`
-    : `<div class="actual-empty"><span class="actual-empty-icon" aria-hidden="true">◷</span><p>${day && day.type === "rest" ? "Rest day – no activity recorded." : "No activity recorded yet."}</p>
-       <p class="muted small">After training, click “Sync” – the analysis appears here automatically.${D.actError ? ` (${esc(D.actError)})` : ""}</p></div>`;
+    : `<div class="actual-empty"><span class="actual-empty-icon" aria-hidden="true">◷</span><p>${future ? "This day is still ahead." : day && day.type === "rest" ? "Rest day – no activity recorded." : D.isToday ? "No activity recorded yet." : "No activity recorded."}</p>
+       ${D.isToday ? `<p class="muted small">After training, click “Sync” – the analysis appears here automatically.${D.actError ? ` (${esc(D.actError)})` : ""}</p>`
+        : future ? `<p class="muted small">Completed sessions appear here after the sync on that day.</p>` : D.actError ? `<p class="muted small">${esc(D.actError)}</p>` : ""}</div>`;
   loadEvaluations(D);
 }
 
@@ -661,8 +808,12 @@ function sparkline(values, { band, line, limit, bad } = {}) {
 
 function renderReadiness(D) {
   const a = D.readiness;
-  const word = { green: "Ready", yellow: "Caution", red: "Easy today", grey: "No morning data" }[a.level];
-  const sentence = { green: "Train as planned.", yellow: "Consider reducing intensity.", red: "Run today's quality session easy (rule from the plan).", grey: "Sync the watch – no rating without HRV and resting HR." }[a.level];
+  const rel = dayRel(D.today), future = D.today > D.realToday;
+  const word = { green: "Ready", yellow: "Caution", red: D.isToday ? "Easy today" : "Easy day", grey: "No morning data" }[a.level];
+  const sentence = { green: "Train as planned.", yellow: "Consider reducing intensity.",
+    red: D.isToday ? "Run today's quality session easy (rule from the plan)." : "Quality session easy (rule from the plan).",
+    grey: D.isToday ? "Sync the watch – no rating without HRV and resting HR." : future ? "Morning values only exist on the day itself." : "No HRV or resting HR recorded for this day." }[a.level];
+  const recTitle = `Recovery ${rel || ""}${rel ? "" : `<span class="muted"> · ${esc(fDate(D.today, { weekday: "short", day: "numeric", month: "short" }))}</span>`}`;
   const icon = { green: "✓", yellow: "!", red: "✕", grey: "?" }[a.level];
   const days = [];
   for (let i = 20; i >= 0; i--) days.push(addDays(D.today, -i));
@@ -688,7 +839,7 @@ function renderReadiness(D) {
   const why = a.reasons.length ? `<details class="mini-expand"><summary>Why?</summary><ul class="list">${a.reasons.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></details>` : "";
   $("readiness-content").innerHTML = `<div class="ready-head st-${a.level}" role="status">
       <span class="ring" aria-hidden="true">${icon}</span>
-      <div><div class="card-title">Recovery today ${info(`Line = last 21 days · shaded = HRV band ${a.band[0]}–${a.band[1]} ms${a.bandGarmin ? " (Garmin's personal baseline)" : ""} · dashed = limit or guide value. Red: resting HR above ${a.rhrLimit} or HRV below ${a.band[0]} → quality session easy.`)}</div>
+      <div><div class="card-title">${recTitle} ${info(`Line = last 21 days · shaded = HRV band ${a.band[0]}–${a.band[1]} ms${a.bandGarmin ? " (Garmin's personal baseline)" : ""} · dashed = limit or guide value. Red: resting HR above ${a.rhrLimit} or HRV below ${a.band[0]} → quality session easy.`)}</div>
         <div class="ready-word">${esc(word)}</div><div class="ready-sentence">${esc(sentence)}</div>${why}</div>
     </div>
     <div class="factors">${tiles}${formTile(D)}</div>
@@ -797,11 +948,11 @@ function computeReadiness(D) {
   const hasCore = isNum(t.hrv_night) || isNum(t.resting_hr);
   let level, title;
   if (red) { level = "red"; title = "Quality session easy today"; }
-  else if (!hasCore) { level = "grey"; title = "No morning data for today"; }
+  else if (!hasCore) { level = "grey"; title = "No morning data for this day"; }
   else if (yellow) { level = "yellow"; title = "Caution – consider reducing intensity"; }
   else { level = "green"; title = "Ready – train as planned"; }
   const missingList = metrics.filter((m) => m.missing).map((m) => m.label);
-  if (missingList.length && hasCore) reasons.push(`no value for today: ${missingList.join(", ")} (not rated)`);
+  if (missingList.length && hasCore) reasons.push(`no value for ${D.isToday ? "today" : "this day"}: ${missingList.join(", ")} (not rated)`);
   return { level, title, reasons, metrics, band, bandGarmin: hb.garmin, rhrLimit, rhrBase };
 }
 
@@ -910,7 +1061,8 @@ function renderWeek(D) {
   const elevRef = planElev || prevWeek.elev;
   const lastWk = (t) => `last week ${t}`;
 
-  const title = planIsThisWeek && w.title ? w.title : "This week";
+  const weekOff = Math.round(daysBetween(mondayOf(D.realToday), mo) / 7);
+  const title = planIsThisWeek && w.title ? w.title : { 0: "This week", 1: "Next week", [-1]: "Last week" }[weekOff] || "Training week";
   let hint = "";
   if (!D.plan) hint = `No training plan available${D.planError ? ` – ${D.planError}` : ""}.`;
   else if (planStart && !planIsThisWeek) hint = planStart > so ? `The new plan (“${w.title || "training week"}”) starts on ${fShort(planStart)}.` : "There is no new plan for this week yet.";
@@ -943,13 +1095,13 @@ function renderWeek(D) {
   for (let i = 0; i < 7; i++) {
     const d = addDays(mo, i), k = key(d), day = D.planMap.get(k);
     const acts = (D.actsPerDay.get(k) || []).filter(counts);
-    const c = compliance(day, d, acts, h);
-    const isToday = k === key(h);
+    const c = compliance(day, d, acts, D.realToday);
+    const isView = k === key(h), isToday = k === key(D.realToday);
     const sp = day && day.type !== "rest" ? sportColorPlan(day.type) : acts.length ? sportColorAct(acts[0].type) : "--c-rest";
     const meta = acts.length
       ? acts.map((a) => `${actTypeName(a.type)} ${fHours(a.duration_min)}`).join(" · ")
       : day && day.type !== "rest" ? [isNum(day.duration_min) ? fHours(day.duration_min) : "", targetHr(day.target_hr) ? `HR ${targetHr(day.target_hr)}` : ""].filter(Boolean).join(" · ") : "";
-    cells.push(`<button type="button" class="dc ${isToday ? "today" : ""} ${d < h ? "past" : ""} ${weekSelected === k ? "selected" : ""} ${day && day.type === "rest" && !acts.length ? "rest_day" : ""}"
+    cells.push(`<button type="button" class="dc ${isView ? "today" : ""} ${d < D.realToday ? "past" : ""} ${weekSelected === k ? "selected" : ""} ${day && day.type === "rest" && !acts.length ? "rest_day" : ""}"
         data-day="${k}" style="--sport: var(${sp})" aria-expanded="${weekSelected === k}" aria-label="${esc(fDate(d, { weekday: "long", day: "numeric", month: "long" }))}: ${esc(day ? day.title || planTypeName(day.type) : "no plan")}, ${esc(c.t)}">
       <span class="dc-head"><span class="dc-dow">${fWt(d)}</span><span class="dc-dt">${d.getDate()}.</span>${isToday ? `<span class="dc-today">today</span>` : ""}${statusDot(c)}</span>
       <span class="dc-title">${esc(day ? day.title || planTypeName(day.type) : acts.length ? actTypeName(acts[0].type) : "–")}</span>
@@ -965,13 +1117,13 @@ function renderWeekDetail(D) {
   if (!weekSelected) { el.hidden = true; el.innerHTML = ""; return; }
   const d = parseDate(weekSelected), day = D.planMap.get(weekSelected);
   const acts = D.actsPerDay.get(weekSelected) || [];
-  const c = compliance(day, d, acts.filter(counts), D.today);
+  const c = compliance(day, d, acts.filter(counts), D.realToday);
   el.hidden = false;
   el.innerHTML = `<div class="wd-head"><b>${esc(fDate(d, { weekday: "long", day: "numeric", month: "long" }))}</b>${statusDot(c, true)}
       <button type="button" class="btn-ico small-x" data-close aria-label="Close day details">×</button></div>
     <div class="wd-grid">
       <div>${day ? planBlock(day, D, false) : `<p class="muted">No plan entry.</p>`}</div>
-      <div>${acts.length ? acts.map((a) => actRow(a, D)).join("") : `<p class="muted">${d > D.today ? "Not yet." : "No activity recorded."}</p>`}</div>
+      <div>${acts.length ? acts.map((a) => actRow(a, D)).join("") : `<p class="muted">${d > D.realToday ? "Not yet." : "No activity recorded."}</p>`}</div>
     </div>`;
 }
 
@@ -1150,6 +1302,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (typeof Chart === "undefined") document.body.insertAdjacentHTML("afterbegin", '<p class="hint st-red">Chart.js missing (vendor/chart.umd.min.js).</p>');
   else chartBasis();
   $("reload-btn").addEventListener("click", load);
+  initDayNav();
   $("sync-btn").addEventListener("click", startSync);
   $("all-act").addEventListener("change", (e) => { showAllActs = e.target.checked; if (lastD) renderTable(lastD); });
   document.querySelectorAll("#last-switcher button").forEach((b) => b.addEventListener("click", () => {
@@ -1702,7 +1855,7 @@ function formZone(tsb, ctl) {
 }
 function computePmc(D) {
   if (!D.activities.length) return null;
-  const h = D.today;
+  const h = D.realToday, view = D.today;
   const load = new Map();
   for (const a of D.activities) if (counts(a) && isNum(a.training_load)) load.set(a.day, (load.get(a.day) || 0) + a.training_load);
   // load per minute by sport and intensity from the last 8 weeks (for the forecast of planned days)
@@ -1719,9 +1872,9 @@ function computePmc(D) {
     const sp = sportOfPlan(t.type) || "other";
     return t.duration_min * rate(sp, planKat(t) === "hard" ? "hard" : "easy");
   };
-  const start = D.activities[0]._d, end = addDays(h, PMC_FORECAST);
+  const start = D.activities[0]._d, end = addDays(view > h ? view : h, PMC_FORECAST);
   const days = [], ctl = [], atl = [], tsb = [], tl = [];
-  let c = 0, a = 0, iToday = -1;
+  let c = 0, a = 0, iToday = -1, iNow = -1;
   for (let d = new Date(start); d <= end; d = addDays(d, 1)) {
     const k = key(d);
     const future = d > h || (k === key(h) && !load.has(k));
@@ -1729,37 +1882,39 @@ function computePmc(D) {
     tsb.push(c - a); // form in the morning = state of the previous day
     c += (L - c) / PMC_CTL; a += (L - a) / PMC_ATL;
     days.push(new Date(d)); ctl.push(c); atl.push(a); tl.push(L);
-    if (k === key(h)) iToday = days.length - 1;
+    if (k === key(view)) iToday = days.length - 1;
+    if (k === key(h)) iNow = days.length - 1;
   }
+  if (iToday < 0) return null; // shown day before the first activity
   const i = iToday;
   const ramp = i >= 7 ? ctl[i] - ctl[i - 7] : null;
-  return { days, ctl, atl, tsb, load: tl, iToday: i, ramp, zone: formZone(tsb[i], ctl[i - 1] || ctl[i]), early_phase: daysBetween(start, h) < 42 };
+  return { days, ctl, atl, tsb, load: tl, iToday: i, iNow, ramp, zone: formZone(tsb[i], ctl[i - 1] || ctl[i]), early_phase: daysBetween(start, view) < 42 };
 }
 
 function renderPmc(D) {
   const P = D.pmc, el = $("pmc-kpis");
   if (!P) { el.innerHTML = `<p class="empty">no data</p>`; emptyChart("c-pmc"); emptyChart("c-form"); return; }
-  const i = P.iToday, n = P.days.length;
+  const i = P.iToday, iNow = P.iNow, n = Math.min(P.days.length, i + PMC_FORECAST + 1);
   const fmt = (v) => (isNum(v) ? nf(v) : "–");
   const tsbI = P.tsb[i], z = P.zone;
-  const end = n - 1;
+  const end = n - 1, showForecast = i >= iNow;
   el.innerHTML = `
     <div class="kv"><span class="kv-w">${fmt(P.ctl[i])}</span><span class="kv-l">Fitness ${info("Chronic load: rolling average of the daily Garmin load over 42 days (all sports). Rises slowly when you train regularly.")}</span></div>
     <div class="kv"><span class="kv-w">${fmt(P.atl[i])}</span><span class="kv-l">Fatigue ${info("Acute load: rolling average over 7 days. Reacts quickly to hard days.")}</span></div>
     <div class="kv"><span class="kv-w form-${z.k}">${isNum(tsbI) ? (tsbI > 0 ? "+" : tsbI < 0 ? "−" : "") + nf(Math.abs(tsbI)) : "–"}</span><span class="kv-l">Form · ${esc(z.t)} ${info("Form = fitness minus fatigue (as of this morning). Ranges in % of fitness after Friel: above +20 % very rested, +5 to +20 % fresh, −10 to +5 % neutral, −10 to −30 % productive, below −30 % high fatigue. Aim for fresh before races. The same information as acute : chronic load – −30 % form equals a ratio of 1.3.")}</span></div>
     <div class="kv"><span class="kv-w">${isNum(P.ramp) ? (P.ramp >= 0 ? "+" : "−") + nf(Math.abs(P.ramp), 1) : "–"}</span><span class="kv-l">Fitness / week ${info("Change in fitness over the last 7 days (ramp rate). Fast increases over a longer period raise the risk of overload – useful context instead of fixed thresholds.")}</span></div>
-    <div class="kv forecast"><span class="kv-w">${fmt(P.ctl[end])} <small>/</small> <span class="form-${formZone(P.tsb[end], P.ctl[end - 1]).k}">${(P.tsb[end] >= 0 ? "+" : "−") + nf(Math.abs(P.tsb[end]))}</span></span><span class="kv-l">in 7 days per plan ${info("Forecast from the week plan: planned duration × typical load per minute for the sport and intensity (last 8 weeks).")}</span></div>`;
+    ${showForecast ? `<div class="kv forecast"><span class="kv-w">${fmt(P.ctl[end])} <small>/</small> <span class="form-${formZone(P.tsb[end], P.ctl[end - 1]).k}">${(P.tsb[end] >= 0 ? "+" : "−") + nf(Math.abs(P.tsb[end]))}</span></span><span class="kv-l">in 7 days per plan ${info("Forecast from the week plan: planned duration × typical load per minute for the sport and intensity (last 8 weeks).")}</span></div>` : ""}`;
   const from = Math.max(0, i - 83);
   const idx = []; for (let k = from; k < n; k++) idx.push(k);
   const labels = idx.map((k) => fTM(P.days[k]));
-  const fut = (ctx) => (idx[ctx.p1DataIndex] > i ? [4, 3] : undefined);
+  const fut = (ctx) => (idx[ctx.p1DataIndex] > iNow ? [4, 3] : undefined);
   const iRel = i - from;
   draw("c-pmc", {
     type: "line",
     data: { labels, datasets: [
       { label: "Fitness", data: idx.map((k) => +P.ctl[k].toFixed(1)), borderColor: css("--ink"), backgroundColor: css("--ink"), borderWidth: 2, pointRadius: 0, tension: 0.25, segment: { borderDash: fut } },
       { label: "Fatigue", data: idx.map((k) => +P.atl[k].toFixed(1)), borderColor: css("--c-moderate"), backgroundColor: css("--c-moderate"), borderWidth: 1.5, pointRadius: 0, tension: 0.25, segment: { borderDash: fut } },
-      { type: "bar", label: "Load", data: idx.map((k) => Math.round(P.load[k])), backgroundColor: idx.map((k) => (k > i ? hexAlpha(css("--axis"), 0.45) : css("--bar"))), yAxisID: "y2", barPercentage: 0.9, categoryPercentage: 1, order: 9 },
+      { type: "bar", label: "Load", data: idx.map((k) => Math.round(P.load[k])), backgroundColor: idx.map((k) => (k > iNow ? hexAlpha(css("--axis"), 0.45) : css("--bar"))), yAxisID: "y2", barPercentage: 0.9, categoryPercentage: 1, order: 9 },
     ] },
     options: {
       interaction: { mode: "index", intersect: false },
@@ -1770,7 +1925,7 @@ function renderPmc(D) {
       },
       plugins: {
         legend: { display: true, position: "top", align: "end", labels: { boxWidth: 10, boxHeight: 2, font: { size: 11 } } },
-        tooltip: { callbacks: { title: (it) => `${fShort(P.days[idx[it[0].dataIndex]])}${idx[it[0].dataIndex] > i ? " · forecast" : ""}`, label: (c) => `${c.dataset.label}: ${nf(c.raw)}` } },
+        tooltip: { callbacks: { title: (it) => `${fShort(P.days[idx[it[0].dataIndex]])}${idx[it[0].dataIndex] > iNow ? " · forecast" : ""}`, label: (c) => `${c.dataset.label}: ${nf(c.raw)}` } },
         bands: { lines: [] },
       },
     },
@@ -1780,7 +1935,7 @@ function renderPmc(D) {
   const color = (v, k) => {
     const zz = formZone(v, 100).k;
     const f = { transition: css("--c-easy"), fresh: css("--c-easy"), neutral: css("--axis"), optimal: css("--good"), risk: css("--crit") }[zz];
-    return k > i ? hexAlpha(f, 0.4) : f;
+    return k > iNow ? hexAlpha(f, 0.4) : f;
   };
   draw("c-form", {
     type: "bar",
@@ -1890,7 +2045,7 @@ function renderProgress(D) {
 }
 
 /* ------------------------------------------------------------ Conditions: weather and avalanches (today / tomorrow) */
-let conditionsData = null, conditionsFetched = 0;
+const conditionsCache = new Map(); // "live" or YYYY-MM-DD -> {data, time}; past days never change
 const WMO = (c) => {
   if (c === 0) return ["☀️", "clear"]; if (c === 1) return ["🌤️", "mostly clear"]; if (c === 2) return ["⛅", "partly cloudy"]; if (c === 3) return ["☁️", "overcast"];
   if (c === 45 || c === 48) return ["🌫️", "fog"]; if (c >= 51 && c <= 57) return ["🌦️", "drizzle"]; if (c >= 61 && c <= 67) return ["🌧️", "rain"];
@@ -1901,13 +2056,21 @@ const LEVEL_NAME = ["–", "low", "moderate", "considerable", "high", "very high
 function renderConditions(D) {
   const el = $("conditions");
   if (!el) return;
-  if (!conditionsData || Date.now() - conditionsFetched > 30 * 60 * 1000) {
-    conditionsFetched = Date.now();
-    fetchJson("/api/conditions").then((r) => { conditionsData = r; renderConditions(lastD || D); });
-    if (!conditionsData) { el.innerHTML = `<p class="loading-text">Loading weather and avalanche report …</p>`; return; }
+  const h = D.today, tomorrow = addDays(h, 1), past = h < D.realToday;
+  const ck = past ? key(h) : "live";
+  $("cond-title").textContent = D.isToday ? "Tomorrow & conditions" : "Next day & conditions";
+  let entry = conditionsCache.get(ck);
+  if (!entry || (!past && Date.now() - entry.time > 30 * 60 * 1000) || (entry.data && !entry.data.ok && Date.now() - entry.time > 60 * 1000)) {
+    const placeholder = { data: entry ? entry.data : null, time: Date.now() };
+    conditionsCache.set(ck, placeholder);
+    fetchJson(past ? `/api/conditions?date=${ck}` : "/api/conditions").then((r) => {
+      conditionsCache.set(ck, { data: r, time: Date.now() });
+      if (lastD) renderConditions(lastD);
+    });
+    entry = placeholder;
   }
-  const r = conditionsData;
-  const h = D.today, tomorrow = addDays(h, 1);
+  if (!entry.data) { el.innerHTML = `<p class="loading-text">Loading weather and avalanche report${past ? ` for ${esc(fShort(h))}` : ""} …</p>`; return; }
+  const r = entry.data;
   const dayTomorrow = D.planMap.get(key(tomorrow));
   const w = r.weather && r.weather.ok ? r.weather : null;
   const dayWeather = (place, d) => (place ? place.days.find((t) => t.date === key(d)) : null);
@@ -1924,16 +2087,17 @@ function renderConditions(D) {
         ${b ? `<br><span class="small muted">${esc(mountain.name)}${isNum(mountain.elevation) ? ` ${nf(mountain.elevation)} m` : ""}: ${nf(b.tmin)}° / ${nf(b.tmax)}°${b.snow > 0.2 ? ` · ${nf(b.snow, 1)} cm` : ""}</span>` : ""}</span></div></div>`;
   };
   const l = r.avalanches && r.avalanches.ok ? r.avalanches : null;
-  const avalanche = l ? `<div class="cond-avalanche"><div class="cond-l">Avalanches${l.valid_for ? ` · ${esc(fShort(parseDate(l.valid_for)))}` : ""} ${info(`${l.source}. The decision on site is yours.`)}</div>
+  const avalanche = l ? `<div class="cond-avalanche"><div class="cond-l">Avalanches${l.valid_for ? ` · ${esc(fShort(parseDate(l.valid_for)))}` : ""} ${info(`${l.source}.${past ? " Archived report that was valid on that day." : ""} The decision on site is yours.`)}</div>
       ${l.regions.map((g) => `<div class="cond-region" title="${esc(g.short || "")}${g.parts.length > 1 ? " · " + g.parts.map((t) => `level ${t.level} ${t.elevation} ${t.time}`.trim()).join(", ") : ""}">
         <span class="level s${g.level}">${g.level || "–"}</span><span><b>${esc(g.name)}</b><br><span class="small muted">${esc(LEVEL_NAME[g.level] || "")}${g.problems.length ? " · " + esc(g.problems.join(", ")) : ""}</span></span></div>`).join("")}</div>`
     : `<div class="cond-avalanche"><div class="cond-l">Avalanches</div><p class="small muted">${esc((r.avalanches && r.avalanches.error) || "no report")}</p></div>`;
   const chips = dayTomorrow && dayTomorrow.type !== "rest" ? [isNum(dayTomorrow.duration_min) ? fHours(dayTomorrow.duration_min) : "", targetHr(dayTomorrow.target_hr) ? `HR ${targetHr(dayTomorrow.target_hr)}` : "", dayTomorrow.rpe ? `RPE ${dayTomorrow.rpe}` : ""].filter(Boolean) : [];
-  const tomorrowPlan = `<div class="cond-tomorrow"><div class="cond-l">Planned tomorrow · ${esc(fShort(tomorrow))}</div>
+  const weatherLabel = (d) => { const rl = dayRel(d); return rl === "today" || rl === "tomorrow" ? `Weather ${rl}` : `Weather · ${fShort(d)}`; };
+  const tomorrowPlan = `<div class="cond-tomorrow"><div class="cond-l">Planned ${dayRel(tomorrow) === "tomorrow" ? "tomorrow" : "next day"} · ${esc(fShort(tomorrow))}</div>
     ${dayTomorrow ? `<span class="sport-badge" style="--sport: var(${sportColorPlan(dayTomorrow.type)})">${esc(planTypeName(dayTomorrow.type))}</span>
       <div class="cond-title">${esc(dayTomorrow.title || "")}</div>
       ${chips.length ? `<div class="chips">${chips.map((c) => `<span>${esc(c)}</span>`).join("")}</div>` : ""}
       ${dayTomorrow.alternative ? `<p class="small muted">Alternative: ${esc(dayTomorrow.alternative)}</p>` : ""}`
     : `<p class="small muted">No plan entry.</p>`}</div>`;
-  el.innerHTML = `<div class="cond-grid">${tomorrowPlan}${w ? column(h, "Weather today") + column(tomorrow, "Weather tomorrow") : `<div class="cond-day"><div class="cond-l">Weather</div><p class="small muted">${esc((r.weather && r.weather.error) || "not available")}</p></div>`}${avalanche}</div>`;
+  el.innerHTML = `<div class="cond-grid">${tomorrowPlan}${w ? column(h, weatherLabel(h)) + column(tomorrow, weatherLabel(tomorrow)) : `<div class="cond-day"><div class="cond-l">Weather</div><p class="small muted">${esc((r.weather && r.weather.error) || "not available")}</p></div>`}${avalanche}</div>`;
 }

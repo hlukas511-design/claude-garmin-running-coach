@@ -40,6 +40,11 @@ Local web page with recovery, plan, session analysis, week and trends. Runs only
 - **Tomorrow & conditions:** tomorrow's session (duration, HR, RPE, alternative), weather today and tomorrow for
   your home place and an optional mountain station, avalanche danger level for your regions. Places and regions
   come from `settings.json` in the project folder (not in git; template `settings.example.json`).
+- **Day picker (header):** ‹ / › or the calendar (dot = activity, ring = planned) shows the whole dashboard as of
+  another day – any past day or tomorrow at most. The day is kept in the URL (`?date=YYYY-MM-DD`), a banner offers
+  “Back to today”. Past days show the actual weather of that day and the avalanche report that was valid then;
+  both are stored once in `data/conditions/YYYY-MM-DD.json` (git-ignored) and read from there afterwards.
+  Yesterday is filled in automatically whenever the dashboard fetches the live weather.
 - **Week:** focus, coach note (collapsible), metrics with bars (time with planned-until-today marker, elevation,
   run km without target, quality, share easy = time in Z1 from the HR data) and a 7-day strip; dot per day = plan compliance (red ring = missed,
   empty ring = open, grey = unplanned). Click a day to see plan and activities.
@@ -76,9 +81,9 @@ status = green/yellow/orange/red – deliberately separate.
 ## Files and technology
 | File | Purpose |
 |---|---|
-| `server.py` | local web server and API: `/api/plan`, `/api/activities`, `/api/days`, `/api/status`, `GET`/`POST /api/sync`, `/api/session?id=…`, `/api/progress`, `/api/conditions` |
+| `server.py` | local web server and API: `/api/plan`, `/api/activities`, `/api/days`, `/api/status`, `GET`/`POST /api/sync`, `/api/session?id=…`, `/api/progress`, `/api/conditions[?date=…]` |
 | `session.py` | session analysis from `data\fit\<activity_id>.zip` (library `fitparse`, installed by `uv` on start) |
-| `conditions.py` | weather (Open-Meteo) and avalanche report (avalanche.report) – **the only internet access**, no account, no personal data, at most every 30 minutes |
+| `conditions.py` | weather (Open-Meteo) and avalanche report (avalanche.report) – **the only internet access**, no account, no personal data; live data at most every 30 minutes, past days once (then from `data/conditions/`) |
 | `index.html`, `app.js`, `style.css` | the page |
 | `vendor\chart.umd.min.js` | Chart.js 4.4.7 (local, MIT licence) |
 | `.cache\sessions.json` | stored analyses (new runs are analysed in the background on start) |
