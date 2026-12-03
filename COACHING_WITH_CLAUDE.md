@@ -41,6 +41,13 @@ zones, HR in the last minute of reps, consistency and HR drift, recoveries. Comp
 target RPE) and earlier similar sessions. End with what went well, what to change next time, and the effect on the
 rest of the week.
 
+## One source for the plan
+`coach/training_plan.json` is the plan – write sessions only there. The dashboard reads it, `garmin_calendar.py`
+builds the watch workouts from it (dashboard Sync button and the daily sync), and calendar entries come from
+`python3 tools/plan_calendar.py --from YYYY-MM-DD` (prints title and description per day – write exactly these into
+the calendar, all-day, shown as free, without reminders). Notes in a Claude project or `coach/athlete_profile.md`
+only log what was done; they never repeat session details, so nothing can drift apart.
+
 ## Training plan schema (`coach/training_plan.json`)
 Read the current file first, change it, write it back as valid JSON (UTF-8, 2-space indent).
 
