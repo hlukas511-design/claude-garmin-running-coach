@@ -45,6 +45,11 @@ Local web page with recovery, plan, session analysis, week and trends. Runs only
   “Back to today”. Past days show the actual weather of that day and the avalanche report that was valid then;
   both are stored once in `data/conditions/YYYY-MM-DD.json` (git-ignored) and read from there afterwards.
   Yesterday is filled in automatically whenever the dashboard fetches the live weather.
+- **Plan sessions:** a plan day can hold `sessions` (see `COACHING_WITH_CLAUDE.md`) – shown as numbered parts with
+  steps and notes; exercises appear as a checklist you tick off during the workout (kept in the browser for 14 days).
+  Plans without `sessions` are split from `details` automatically ("Then strength 30 min: …" becomes an exercise list).
+- **Light / dark:** the switch next to Sync overrides the system setting (saved per browser, `theme.js`). Hover texts
+  and chart tooltips use one card style; on phones tap to open them.
 - **Phone snapshot:** `uv run dashboard/snapshot.py` writes a read-only copy of the dashboard with all data built in
   to `dashboard/snapshot/` (git-ignored – it contains your data): same views, day picker and hover cards, no Sync button.
   It needs no server and no internet; weather comes from `data/conditions/` (`live.json` is refreshed at the end of
@@ -87,6 +92,7 @@ status = green/yellow/orange/red – deliberately separate.
 |---|---|
 | `server.py` | local web server and API: `/api/plan`, `/api/activities`, `/api/days`, `/api/status`, `GET`/`POST /api/sync`, `/api/session?id=…`, `/api/progress`, `/api/conditions[?date=…]` |
 | `session.py` | session analysis from `data\fit\<activity_id>.zip` (library `fitparse`, installed by `uv` on start) |
+| `theme.js` | applies the saved light/dark choice before the page is drawn |
 | `snapshot.py` | builds the read-only phone snapshot in `dashboard/snapshot/` |
 | `conditions.py` | weather (Open-Meteo) and avalanche report (avalanche.report) – **the only internet access**, no account, no personal data; live data at most every 30 minutes, past days once (then from `data/conditions/`) |
 | `index.html`, `app.js`, `style.css` | the page |

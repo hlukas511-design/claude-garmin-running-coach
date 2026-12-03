@@ -559,6 +559,90 @@ const sportColorPlan = (type) => sportVar(sportOfPlan(type));
 const sportColorAct = (type) => sportVar(sportOfAct(type));
 
 /* ------------------------------------------------------------ Today: plan + completed session */
+/* ------------------------------------------------------------ Plan text as structured sessions
+   day.sessions (written by the coach): [{title, type, duration_min, steps: [..], exercises: [{name, dose, note}], notes}]
+   Without it the free text in day.details is split up: sentences become steps, "Then strength 30 min: a 2 × 15, b, …"
+   becomes its own session with an exercise list. Exercises can be ticked off (kept per browser). */
+const ABBR = /\b(approx|e\.g|i\.e|ca|vs|incl|etc|min|max|no|resp)\.$/i;
+function sentences(text) {
+  const parts = String(text || "").trim().split(/(?<=[.!?])\s+(?=[A-Z0-9(„"])/);
+  const out = [];
+  for (const p of parts) { if (out.length && ABBR.test(out[out.length - 1])) out[out.length - 1] += " " + p; else out.push(p); }
+  return out.map((t) => t.trim().replace(/\.$/, "")).filter(Boolean);
+}
+function exercise(item) {
+  const t = item.trim().replace(/\.$/, "");
+  const m = t.match(/^(.*?)\s+((?:\d+\s*[×x]\s*)?\d+(?:[–-]\d+)?\s*(?:s|sec|min|m)?(?:\s+(?:per|each)\s+\w+)?(?:\s*\(.*\))?)$/i);
+  const [name, dose] = m && /\d/.test(m[2]) && m[1] ? [m[1], m[2]] : [t, ""];
+  return { name: cap(name.trim()), dose: dose.replace(/\s*x\s*/i, " × ").trim() };
+}
+function autoSessions(day) {
+  const text = String(day.details || "").trim();
+  if (!text) return [];
+  const m = text.match(/(?:^|[.;]\s+)(?:then|afterwards|after that|plus|followed by)\s+(strength|mobility|core|stretching|stability)(?:\s+training)?\s*(\d+\s*min)?\s*:\s*/i);
+  if (!m) return [{ steps: sentences(text) }];
+  const before = text.slice(0, m.index + (m[0].match(/^[.;]/) ? 1 : 0));
+  let rest = text.slice(m.index + m[0].length);
+  const end = rest.search(/\.\s+(?=[A-Z])|\.$/);
+  const list = end >= 0 ? rest.slice(0, end) : rest;
+  const after = end >= 0 ? rest.slice(end + 1) : "";
+  const kind = m[1].toLowerCase();
+  return [
+    { title: planTypeName(day.type), type: day.type, steps: sentences(before), notes: sentences(after) },
+    { title: cap(kind), type: kind === "strength" ? "strength" : "other", duration_min: m[2] ? parseInt(m[2], 10) : null,
+      exercises: list.split(/,\s*(?![^()]*\))|;\s*/).filter((x) => x.trim()).map(exercise) },
+  ];
+}
+function sessionsOf(day) {
+  const list = (v) => (Array.isArray(v) ? v : v ? [v] : []).map(String).filter(Boolean);
+  if (Array.isArray(day.sessions) && day.sessions.length) {
+    return day.sessions.map((x) => ({ ...x, steps: list(x.steps), notes: list(x.notes),
+      exercises: (Array.isArray(x.exercises) ? x.exercises : []).map((e) => (typeof e === "string" ? exercise(e) : { name: String(e.name || ""), dose: String(e.dose || e.sets || ""), note: e.note ? String(e.note) : "" })) }));
+  }
+  return autoSessions(day);
+}
+const exDone = (() => { try { return JSON.parse(localStorage.getItem("exDone") || "{}"); } catch { return {}; } })();
+function saveExDone() {
+  const cut = key(addDays(today(), -14)); // keep two weeks
+  for (const k of Object.keys(exDone)) if (k.slice(0, 10) < cut) delete exDone[k];
+  try { localStorage.setItem("exDone", JSON.stringify(exDone)); } catch { /* ignore */ }
+}
+function sessionsHtml(day) {
+  const parts = sessionsOf(day);
+  if (!parts.length) return "";
+  const many = parts.length > 1;
+  if (!many && !parts[0].exercises.length && parts[0].steps.length <= 1 && !parts[0].notes.length)
+    return `<p class="plan-text">${esc(parts[0].steps[0] || day.details || "")}</p>`;
+  return `<div class="sessions${many ? " many" : ""}">${parts.map((p, si) => {
+    const n = p.exercises.length, k = (ei) => `${day.date}|${si}|${ei}`;
+    const done = p.exercises.filter((_, ei) => exDone[k(ei)]).length;
+    const sport = p.type ? sportColorPlan(p.type) : sportColorPlan(day.type);
+    return `<section class="sess" style="--sport: var(${sport})">
+      ${many || p.title ? `<div class="sess-head">${many ? `<span class="sess-n">${si + 1}</span>` : ""}<b>${esc(p.title || planTypeName(day.type))}</b>
+        ${isNum(p.duration_min) ? `<span class="sess-dur">${esc(fHours(p.duration_min))}</span>` : ""}
+        ${n ? `<span class="sess-count" data-count="${esc(day.date)}|${si}">${done}/${n}</span>` : ""}</div>` : ""}
+      ${p.steps.length ? (p.steps.length > 1 ? `<ol class="sess-steps">${p.steps.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>` : `<p class="sess-text">${esc(p.steps[0])}</p>`) : ""}
+      ${n ? `<ul class="ex-list">${p.exercises.map((e, ei) => `<li><button type="button" class="ex${exDone[k(ei)] ? " done" : ""}" data-ex="${esc(k(ei))}" aria-pressed="${exDone[k(ei)] ? "true" : "false"}">
+          <span class="ex-check" aria-hidden="true"></span><span class="ex-name">${esc(e.name)}${e.note ? `<small>${esc(e.note)}</small>` : ""}</span>${e.dose ? `<span class="ex-dose">${esc(e.dose)}</span>` : ""}</button></li>`).join("")}</ul>` : ""}
+      ${p.notes.length ? `<ul class="sess-notes">${p.notes.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
+    </section>`;
+  }).join("")}</div>`;
+}
+function initExercises() {
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("button.ex");
+    if (!b) return;
+    const k = b.dataset.ex, on = !exDone[k];
+    if (on) exDone[k] = 1; else delete exDone[k];
+    saveExDone();
+    document.querySelectorAll(`button.ex[data-ex="${CSS.escape(k)}"]`).forEach((x) => { x.classList.toggle("done", on); x.setAttribute("aria-pressed", String(on)); });
+    const [d, si] = k.split("|");
+    const all = document.querySelectorAll(`button.ex[data-ex^="${CSS.escape(`${d}|${si}|`)}"]`);
+    const seen = new Set(), doneN = [...all].filter((x) => { if (seen.has(x.dataset.ex)) return false; seen.add(x.dataset.ex); return x.classList.contains("done"); }).length;
+    document.querySelectorAll(`[data-count="${CSS.escape(`${d}|${si}`)}"]`).forEach((c) => { c.textContent = `${doneN}/${seen.size}`; });
+  });
+}
+
 function planBlock(day, D, done) {
   const chips = [];
   if (day.type !== "rest") {
@@ -570,7 +654,7 @@ function planBlock(day, D, done) {
   if (day.rpe) chips.push({ t: `RPE ${day.rpe}`, k: "rpe", title: "Target RPE: perceived exertion 1–10 (Borg CR10) – 1–2 very easy, 3–4 easy, 5–6 moderate, 7–8 hard, 9–10 maximal" });
   const hasTargets = day.targets && typeof day.targets === "object" && Object.keys(day.targets).length;
   // before training: structure visible, targets collapsible; afterwards everything collapsible
-  const details = day.details ? `<p class="plan-text">${esc(day.details)}</p>` : "";
+  const details = sessionsHtml(day);
   const more = `${hasTargets ? `<div class="targets">${targetsHtml(day.targets)}</div>` : ""}${day.alternative ? `<p class="alternative"><b>Alternative:</b> ${esc(day.alternative)}</p>` : ""}`;
   return `<div class="plan-block" style="--sport: var(${sportColorPlan(day.type)})">
     <div class="overline"><span class="sport-badge">${esc(planTypeName(day.type))}</span><span class="muted">planned</span></div>
@@ -725,7 +809,8 @@ function repBars(r, D) {
   const hi = Math.max(...values, band ? band[1] : -Infinity) * 1.04;
   const pos = (v) => Math.max(0, Math.min(100, ((v - lo) / (hi - lo || 1)) * 100));
   const threshold = (D.athlete && D.athlete.lactate_threshold_hr) || 180;
-  const target = ints.find((a) => Array.isArray(a.target_hr)) ? ints.find((a) => Array.isArray(a.target_hr)).target_hr : null;
+  const withTarget = ints.find((a) => Array.isArray(a.target_hr) && isNum(a.target_hr[0]));
+  const target = withTarget ? withTarget.target_hr : null;
   const rows = ints.map((a, i) => {
     const v = value(a), hr = isNum(a.hr_last60) ? a.hr_last60 : a.hr_avg, above = isNum(hr) && hr > threshold;
     return `<div class="repeat" data-tip-head="Rep ${i + 1} · ${fDurationS(a.time_s)}" title="Distance\t${nf(a.dist_m)} m · ${nf(a.up_m)} m gain · ${nf(a.grade_pct, 1)} %\nPace / GAP\t${fPace(a.pace_s)} / ${fPace(a.gap_s)}\nVAM\t${nf(a.vam)} m/h\nHR avg / last min / end\t${nf(a.hr_avg)} / ${nf(a.hr_last60)} / ${nf(a.hr_end)}">
@@ -1444,6 +1529,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("reload-btn").addEventListener("click", load);
   initDayNav();
   initTips();
+  initExercises();
   $("sync-btn").addEventListener("click", startSync);
   $("all-act").addEventListener("change", (e) => { showAllActs = e.target.checked; if (lastD) renderTable(lastD); });
   document.querySelectorAll("#last-switcher button").forEach((b) => b.addEventListener("click", () => {

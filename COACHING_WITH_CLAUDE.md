@@ -59,6 +59,13 @@ Read the current file first, change it, write it back as valid JSON (UTF-8, 2-sp
        {"repeat": 6, "steps": [{"type": "interval", "min": 3, "hr": [160, 168], "note": "brisk uphill"},
                                {"type": "recovery", "note": "until lap button"}]},
        {"type": "cooldown", "min": 10}
+     ],
+     "sessions": [
+       {"title": "Uphill intervals", "type": "quality_run", "duration_min": 55,
+        "steps": ["15 min warm-up, easy", "6 × 3 min brisk uphill", "Recovery until the lap button", "10 min cool-down"],
+        "notes": ["Pack spikes for the descent"]},
+       {"title": "Strength", "type": "strength", "duration_min": 30,
+        "exercises": [{"name": "Eccentric calf raises", "dose": "2 × 15"}, {"name": "Side plank", "dose": "3 × 30 s per side"}]}
      ]}
   ],
   "rules": ["Resting HR above … or HRV below the band → quality session becomes easy."],
@@ -78,6 +85,12 @@ Read the current file first, change it, write it back as valid JSON (UTF-8, 2-sp
 - **intensity:** `easy`, `moderate` or `hard` (colours in the dashboard). **rpe:** Borg CR10 text.
 - **target_hr:** `"under 150"` or `"168–176"`. **details** may contain `"strength 30 min"` (counted as strength
   time) and climbing like `"700–1,000 m"` (planned elevation).
+- **sessions** (recommended for every day): the readable structure shown in the dashboard and in the Garmin
+  workout description. One entry per part of the day (e.g. run + strength, or run + fuelling) with `title`, `type`
+  (a day type or `other`), optional `duration_min`, `steps` (ordered list, one action per line), `exercises`
+  (`{"name", "dose", "note"}` – shown as a checklist the athlete can tick off during the workout) and `notes`
+  (terrain, weather, hints). Keep `details` as a one-paragraph summary (it still carries `"strength 30 min"` for the
+  strength time). Without `sessions` the dashboard splits `details` into steps automatically.
 - **workout steps:** `type` = warmup | interval | recovery | cooldown | other; duration `min` or `sec` (none =
   until the lap button); `hr` = `[low, high]`. Repeats: `{"repeat": N, "steps": [...]}`. Without `workout`, the
   watch gets one timed step with the HR target from `target_hr`.

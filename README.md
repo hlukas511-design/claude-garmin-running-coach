@@ -18,8 +18,8 @@ requests for weather (Open-Meteo) and the avalanche report.
 
 ## Getting started – no programming needed
 
-> **Setup is necessary and takes about 30–45 minutes.** Claude interviews you about your goals, races, training
-> history, health, weekly time and heart-rate zones before it writes your first plan. Without this it cannot coach
+> **Setup is necessary and takes about 45 minutes.** Claude interviews you about your goals, races, training
+> history, health, weekly time, fuelling and heart-rate zones before it writes your first plan. Without this it cannot coach
 > you well – take your time and answer honestly. You can pause and continue later.
 
 **You need:** a computer with **Windows, macOS or Linux**, a Garmin watch with a Garmin Connect account, and the
@@ -33,6 +33,11 @@ requests for weather (Open-Meteo) and the avalanche report.
    (the **+** button in the message box → **Add folder**). Allow Claude to read and change files in it.
 3. **Start the setup:** write
    > *Read SETUP_WITH_CLAUDE.md and set me up as my coach.*
+
+   (If you just say hello or ask for a plan, Claude notices that the setup has not been done yet and suggests it
+   first – the file `CLAUDE.md` in this folder tells it to. Please answer every question as fully as you can;
+   before writing your plan Claude checks that nothing important – goal, weekly time, injuries, heart-rate zones –
+   is missing.)
 
    Claude then guides you through everything, one step at a time, with the helpers for your system
    (Windows: `.cmd` files, macOS/Linux: `.command` files – see the table below):
@@ -81,6 +86,7 @@ Garmin watch ──► Garmin Connect ──► garmin_sync.py ──► data/  
 
 | File | For whom | What it is |
 |---|---|---|
+| `CLAUDE.md` | Claude | read automatically: checks whether setup is done, otherwise recommends the setup interview |
 | `SETUP_WITH_CLAUDE.md` | Claude | the guided first setup and coaching interview |
 | `COACHING_WITH_CLAUDE.md` | Claude | the weekly routine, session evaluation and the plan file format |
 | `coach/athlete_profile.example.md`, `coach/training_plan.example.json`, `settings.example.json` | Claude / you | templates for your private files |

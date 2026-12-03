@@ -811,3 +811,40 @@ figure.chart figcaption .muted { font-weight: 400; }
 #theme-btn.is-dark .ico-moon { display: none; }
 @media (max-width: 420px) { #reload-btn { display: none; } }
 @media (hover: none) { .btn-ico:hover { background: transparent; color: var(--ink-2); } }
+
+/* ------------------------------------------------------------ Plan sessions (steps, exercise checklist) */
+.sessions { display: grid; gap: 12px; margin-bottom: var(--r2); max-width: 75ch; }
+.sess { position: relative; }
+.sessions.many .sess { padding: 12px 14px; border-radius: 10px; background: var(--surface-2); box-shadow: inset 3px 0 0 var(--sport, var(--c-rest)); }
+.sess-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: var(--t-sm); }
+.sess-head b { font-weight: 650; color: var(--ink); }
+.sess-n { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; flex: none;
+  background: var(--sport, var(--c-rest)); color: #fff; font-size: 11px; font-weight: 700; }
+.sess-dur { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sess-count { margin-left: auto; font-size: var(--t-xs); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sess-text { color: var(--ink-2); }
+.sess-steps { margin: 0; padding-left: 1.3em; color: var(--ink-2); display: grid; gap: 4px; }
+.sess-steps li::marker { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sess-notes { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: var(--t-xs); color: var(--muted); }
+.sess-notes li { padding-left: 14px; position: relative; }
+.sess-notes li::before { content: "–"; position: absolute; left: 0; }
+.ex-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ex {
+  width: 100%; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 0; border-radius: 8px;
+  background: var(--surface); color: var(--ink); font: 500 var(--t-md)/1.3 var(--font); text-align: left; cursor: pointer;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.sessions:not(.many) .ex { background: var(--surface-2); box-shadow: none; }
+.ex:hover { box-shadow: 0 0 0 1px var(--axis); }
+.ex-check { width: 20px; height: 20px; flex: none; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--axis); display: grid; place-items: center; }
+.ex-name { flex: 1; min-width: 0; }
+.ex-name small { display: block; font-size: var(--t-xs); font-weight: 400; color: var(--muted); }
+.ex-dose { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ex.done { color: var(--muted); }
+.ex.done .ex-name { text-decoration: line-through; text-decoration-color: var(--axis); }
+.ex.done .ex-dose { font-weight: 500; }
+.ex.done .ex-check { background: var(--good); box-shadow: none; }
+.ex.done .ex-check::after { content: ""; width: 10px; height: 5px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: translateY(-1px) rotate(-45deg); }
+@media (hover: none) { .ex:hover { box-shadow: 0 0 0 1px var(--line); } .sessions:not(.many) .ex:hover { box-shadow: none; } }
+@media (max-width: 760px) { .sessions.many .sess { padding: 10px 12px; } .ex { font-size: var(--t-sm); } }
+.week-detail .sessions.many .sess, .week-detail .sessions:not(.many) .ex { background: var(--surface); }

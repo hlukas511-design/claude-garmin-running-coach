@@ -97,7 +97,42 @@
       "details": "15 min warm-up, 8 × 2 min relaxed-fast on the flat with 1 min jog, 10 min cool-down. Then strength 30 min: calf raises, split squats, step-ups, core.",
       "target_hr": "155–165",
       "targets": null,
-      "alternative": null
+      "alternative": null,
+      "sessions": [
+        {
+          "title": "Flat economy run",
+          "type": "quality_run",
+          "duration_min": 40,
+          "steps": [
+            "15 min warm-up",
+            "8 × 2 min relaxed-fast on the flat, 1 min jog between",
+            "10 min cool-down"
+          ]
+        },
+        {
+          "title": "Strength",
+          "type": "strength",
+          "duration_min": 30,
+          "exercises": [
+            {
+              "name": "Calf raises",
+              "dose": "3 × 12"
+            },
+            {
+              "name": "Split squats",
+              "dose": "3 × 8 per leg"
+            },
+            {
+              "name": "Step-ups",
+              "dose": "3 × 10 per leg"
+            },
+            {
+              "name": "Side plank",
+              "dose": "3 × 30 s per side"
+            }
+          ]
+        }
+      ]
     },
     {
       "date": "2027-01-08",

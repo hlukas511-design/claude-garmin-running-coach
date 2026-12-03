@@ -110,6 +110,18 @@ def workout_json(name: str, sport_key: str, steps: list, description: str) -> di
                                  "workoutSteps": steps}]}
 
 
+def session_text(x: dict, with_title: bool) -> str:
+    """One structured plan session as plain lines: steps, exercises ("Name – dose"), notes."""
+    as_list = lambda v: [str(i) for i in (v if isinstance(v, list) else [v] if v else [])]
+    lines = [x["title"]] if with_title and x.get("title") else []
+    lines += [f"{i}. {t}" for i, t in enumerate(as_list(x.get("steps")), 1)] if len(as_list(x.get("steps"))) > 1 else as_list(x.get("steps"))
+    for e in x.get("exercises") or []:
+        e = e if isinstance(e, dict) else {"name": str(e)}
+        lines.append("• " + " – ".join(t for t in (str(e.get("name") or ""), str(e.get("dose") or "")) if t))
+    lines += [f"({t})" for t in as_list(x.get("notes"))]
+    return "\n".join(lines)
+
+
 def workouts_for_day(day: dict) -> list[tuple[str, dict]]:
     kind = day.get("type")
     if kind == "rest" or not day.get("duration_min"):
@@ -120,6 +132,17 @@ def workouts_for_day(day: dict) -> list[tuple[str, dict]]:
     minutes = int(day["duration_min"])
     strength = re.search(r"strength\s*(\d+)\s*min", day.get("details") or "", re.I)
     strength_min = int(strength.group(1)) if strength and sport != "strength" and int(strength.group(1)) < minutes else 0
+    k_text = (day.get("details") or "")[strength.start():] if strength else ""
+    sessions = [x for x in day.get("sessions") or [] if isinstance(x, dict)]
+    if sessions:  # structured plan: one line per step / exercise (easier to read on the watch)
+        main = [x for x in sessions if x.get("type") != "strength" or sport == "strength"]
+        extra = next((x for x in sessions if x.get("type") == "strength" and sport != "strength"), None)
+        alt = f"\nAlternative: {day['alternative']}" if day.get("alternative") else ""
+        description = "\n\n".join(session_text(x, len(sessions) > 1) for x in main) + alt
+        if extra:
+            k_text = session_text(extra, False)
+            if isinstance(extra.get("duration_min"), (int, float)) and extra["duration_min"] < minutes:
+                strength_min = int(extra["duration_min"])
     if day.get("workout"):
         steps, _ = steps_from_definition(day["workout"], sport)
     else:
@@ -127,7 +150,6 @@ def workouts_for_day(day: dict) -> list[tuple[str, dict]]:
                             sec=(minutes - strength_min) * 60, hr=hr_range(day.get("target_hr")), note=title)]
     result = [(sport, workout_json(PREFIX + title, sport, steps, description))]
     if strength_min:
-        k_text = (day.get("details") or "")[strength.start():]
         result.append(("strength", workout_json(PREFIX + "Strength", "strength",
                                                   [step(1, "other", "strength", sec=strength_min * 60, note=k_text[:200])], k_text)))
     return result

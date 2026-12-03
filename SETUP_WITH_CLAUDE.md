@@ -1,7 +1,7 @@
 # Setup with Claude – instructions for Claude
 
 > **For the person:** connect this folder in the Claude desktop app (or open it with Claude Code) and write:
-> *"Read SETUP_WITH_CLAUDE.md and set me up as my coach."* Plan **30–45 minutes**. Claude asks you questions one at
+> *"Read SETUP_WITH_CLAUDE.md and set me up as my coach."* Plan **about 45 minutes** (plus 5–10 minutes of optional questions, which can also wait for the first check-in). Claude asks you questions one at
 > a time – answer as honestly as you can; good coaching depends on it. You can pause at any time and continue later.
 
 ---
@@ -84,6 +84,11 @@ Cover these topics; skip what the data already answered, ask follow-ups where an
 1. **Goals:** main goal and why; races with date, distance, elevation and priority (A = main race, B, C);
    anything else (e.g. "stay healthy", "get faster uphill").
 2. **Background:** years of training, best performances, longest race/run, sports history.
+   - **What went wrong in past races** – not only which races, but why: fuelling/stomach, overload or injury,
+     pacing, a fall, heat. These lessons shape how carefully the plan builds up.
+   - **Pacing of easy runs** in their own words ("how easy are your easy runs?") – then compare with the data
+     (average HR of easy runs vs Z1). Many runners run easy days too hard; if the data shows it, say so kindly and
+     make "really easy" a priority.
 3. **Time:** realistic hours per week, which days are free, long sessions possible on which day, job/study
    stress periods, holidays.
 4. **Health:** current or past injuries (which, when, how it is now), recurring niggles, illnesses, medication
@@ -95,21 +100,76 @@ Cover these topics; skip what the data already answered, ask follow-ups where an
    - **Activities without the watch:** ask explicitly whether they do anything without recording it (yoga, gym,
      climbing/bouldering, team sports, commuting by bike) – how often and how long. These are missing in the Garmin
      data, so note them in the profile and include them when you plan the weekly load.
-7. **Heart-rate measurement:** ask which watch they use and whether they run with a **chest strap** or only the
-   wrist sensor. Wrist HR is often unreliable in intervals, cold weather and on rough terrain – without a chest
-   strap, judge hard sessions more by pace/VAM and RPE than by HR, and note this in the profile.
+7. **Heart-rate measurement:** ask which watch they use and whether they run with a **chest strap**, an
+   **optical armband** or only the wrist sensor. Wrist and armband HR are often unreliable in intervals, strides,
+   cold weather and on rough terrain (they can lock onto the step rhythm) – without a chest strap, judge hard
+   sessions more by pace/VAM and RPE than by HR, and note this in the profile.
+   - **Watch at night and in winter:** do they sleep with the watch? (Without it there is no HRV and sleep data,
+     and the dashboard's recovery check does not work – recommend wearing it at night.) Do they wear it over their
+     sleeve in winter? (Then the wrist sensor gives no HR – an armband or chest strap is needed.)
 8. **Heart-rate zones:** show the Garmin zones you found. Explain that the dashboard's time-in-zone comes from
    Garmin, so the plan must use **the same zones as Garmin's running zones**; if they want other zones, they should
    change them in Garmin Connect too. Note lactate threshold HR and max HR.
 9. **Preferences:** how detailed the plan should be, structured workouts on the watch (yes/no), target RPE,
    check-in day (default Sunday), language and tone.
-10. **Location for weather:** home town and, if relevant, a mountain station; avalanche regions if they go into winter
+10. **Fuelling and stomach:** which products they use in races (drink/carb mix, gels, caffeine gels, bars), how
+    many grams of carbohydrate per hour they manage now, and whether they have had **stomach problems** (cramps,
+    nausea) in races or long runs. If fuelling is weak or caused problems, plan gut training in the long runs
+    (start ~40–50 g/h with their race products, +10 g/h every 1–2 long runs if no symptoms).
+11. **Winter terrain and safety** (only if they ski tour or go into snowy mountains): avalanche training and
+    equipment (transceiver, shovel, probe), experience off-piste, or piste touring only. Without training and
+    equipment, plan piste tours on signposted ascent routes only.
+12. **Location for weather:** home town and, if relevant, a mountain station; avalanche regions if they go into winter
    terrain (avalanche.report covers Tyrol, South Tyrol and Trentino – region IDs are in the feed; elsewhere leave
    avalanches empty).
-11. **Calendar (optional):** whether they want sessions in Google Calendar too (only if a calendar connector is
-    available in Claude).
+13. **Calendar (optional):** whether they want sessions in Google Calendar too (only if a calendar connector is
+    available in Claude), and whether with or without reminders.
 
-Then summarise the athlete in 6–10 lines (including untracked activities and how HR is measured) and ask: "Did I get that right? Anything to add?"
+**Optional block – offer it:** "A few more quick questions now (about 5–10 minutes), or later at the first
+check-in?" If later, note them as open in the profile and ask them at the first check-in.
+
+- **Fixed and social sessions:** group runs, a weekly run with a friend, club training – the week is built
+  around them (they count as easy runs unless they are hard).
+- **Terrain and places:** do they love the mountains on nice days (then put mountain routes into easy and long
+  runs)? Is there a flat route or a track nearby (needed for flat quality sessions)? A steady climb for tests?
+  Nearest ski resorts or touring areas?
+- **Watch workouts:** recoveries by time or "until lap button"? Target RPE in every session (yes/no)?
+- **Check-in style:** weekly only, or also short daily check-ins? Should Claude ask about niggles at check-ins, or
+  wait until they report them?
+- **Strength:** gym or home, which equipment, experience with exercises like split squats, step-ups, eccentric
+  calf raises.
+- **Gear limits:** chest strap, poles, spikes/microspikes for icy trails, trainer – what is available.
+- **Race admin:** registration status and opening/sell-out dates of their races; do they track an ITRA or UTMB
+  score as a goal?
+- **Tests:** are they willing to do two short field tests (30 min uphill, 20 min flat, both with a chest strap) a
+  few times per season to check their zones and progress?
+
+### Completeness check before writing anything
+
+Go through this list and make sure every **required** point has a real answer (from the data or from the person).
+If something is missing, explain in one sentence why it matters and ask for it – do not guess and do not skip it.
+If the person cannot answer now, note it as open in the profile and plan conservatively until it is answered.
+
+| Required | Why it matters |
+|---|---|
+| Main goal and main race (date, distance, elevation) – or "no race, general fitness" | the season plan is built backwards from it |
+| Realistic hours per week and free days | the plan must fit real life |
+| Current or past injuries, recurring niggles, health conditions, HR-affecting medication | safety and load limits |
+| Training of the last 3 months (from the data – confirm it matches) | the starting volume |
+| Heart-rate zones (Garmin running zones) and how HR is measured (chest strap / wrist / armband) | targets and evaluation |
+| Sports besides the main one, incl. activities without the watch | total load |
+| Location for weather (home town) | conditions in the dashboard |
+| What went wrong in past races (or "no races yet") | the build-up and the main risks |
+| Fuelling: products, current g/h, stomach problems yes/no | gut training in the long runs |
+| Watch worn at night? Over the sleeve in winter? | recovery check and usable HR |
+| How easy their easy runs really are (own view + data) | the most common mistake in the plan |
+| Ski tourers only: avalanche training and equipment, or piste only | safety of winter tours |
+
+Optional (ask, but fine to leave open): other races, best performances, strengths/weaknesses, mountain station and
+avalanche regions, calendar, plan detail and tone, and the optional block above.
+
+Then summarise the athlete in 6–10 lines (including untracked activities and how HR is measured), say which
+optional points are still open, and ask: "Did I get that right? Anything to add?"
 
 ## Step 4 – Write the private files
 
@@ -128,8 +188,9 @@ Use the templates in this folder and the schema in `COACHING_WITH_CLAUDE.md`:
      planned hours per sport, a recovery week every 3–4 weeks, progression of at most ~10 % per week from the
      current level (use the last 4 weeks from the data as the starting point, not their wishes).
    - `week` and `days[]`: the **first week** – conservative, mostly easy, at most one quality session, every day
-     with `type`, `title`, `duration_min`, `intensity`, `rpe`, `details`, `target_hr` and, for intervals, a
-     `workout`.
+     with `type`, `title`, `duration_min`, `intensity`, `rpe`, `details`, `target_hr`, **`sessions`** (the readable
+     structure: one part per session of the day, numbered `steps`, strength as `exercises` with name + dose, `notes`
+     – see `COACHING_WITH_CLAUDE.md`) and, for intervals, a `workout`.
    - `rules`: the agreed rules (e.g. resting HR above baseline + 4 or HRV below the band → quality session easy;
      the pain rule).
 4. Check that `coach/training_plan.json` is valid JSON and that the dates are correct weekdays.
@@ -144,7 +205,11 @@ Use the templates in this folder and the schema in `COACHING_WITH_CLAUDE.md`:
    dashboard's **Sync** button uploads changed workouts automatically.
 3. Explain the routine in three sentences: train, sync after sessions, ask Claude to evaluate sessions; weekly
    check-in on the agreed day ("check-in" in the chat), where Claude reviews the week and writes the next one.
-4. Suggest saving these instructions for future chats (e.g. as Claude project instructions):
+4. Optional, if the person wants to see the dashboard on their phone and an artifact/page tool is available in
+   Claude: build the read-only snapshot with `uv run dashboard/snapshot.py` and publish the files of
+   `dashboard/snapshot/` as a **private** page (it contains their health data – never share or make it public);
+   they can add it to the phone's home screen from the browser. Refreshing it needs a scheduled task in Claude.
+5. Suggest saving these instructions for future chats (e.g. as Claude project instructions):
    *"You are my endurance coach. At the start of every chat read COACHING_WITH_CLAUDE.md and
    coach/athlete_profile.md in my coaching folder, then my current data in data/."*
-5. Tell them setup is complete and what you will do at the first check-in.
+6. Tell them setup is complete and what you will do at the first check-in.
