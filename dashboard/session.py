@@ -211,6 +211,9 @@ def _phases(laps: list, steps: dict) -> list[str]:
             s = steps.get(r["step"]) if r["step"] is not None else None
             if s is not None:
                 last = INTENSITY.get(s.get("intensity"), "lap")
+                t = _target(s)
+                if last == "int" and t and t[1] <= EASY_LIMIT:  # e.g. "52 min easy, HR 110–150" before strides
+                    last = "easy"
             phases.append(last)
         return phases
     # without a workout: detect uphill reps (≥ 3 laps with ≥ 8 % and 1–15 min)
@@ -222,13 +225,49 @@ def _phases(laps: list, steps: dict) -> list[str]:
     return ["warm" if i < first else "cool" if i > last else "int" if rep[i] else "rec" for i in range(len(laps))]
 
 
+def _km_laps(recs: list) -> list[dict]:
+    """Splits per km from the records (for easy/long runs without reps); last part < 300 m joins the km before."""
+    pts = [x for x in recs if x[1] is not None]
+    if len(pts) < 2 or (pts[-1][1] or 0) < 1500:
+        return []
+    out, start, mark = [], 0, 1000.0
+    for i, x in enumerate(pts):
+        if x[1] >= mark or i == len(pts) - 1:
+            seg = pts[start:i + 1]
+            if len(seg) >= 2:
+                out.append(seg)
+            start, mark = i, mark + 1000.0
+    if len(out) >= 2 and out[-1][-1][1] - out[-1][0][1] < 300:
+        out[-2] = out[-2] + out[-1][1:]
+        out.pop()
+    laps = []
+    for n, seg in enumerate(out, 1):
+        up = down = 0.0
+        anchor = next((x[2] for x in seg if x[2] is not None), None)
+        for x in seg:  # 2 m hysteresis against altitude noise
+            if x[2] is None or anchor is None:
+                continue
+            if x[2] - anchor >= 2:
+                up += x[2] - anchor; anchor = x[2]
+            elif anchor - x[2] >= 2:
+                down += anchor - x[2]; anchor = x[2]
+        laps.append({"recs": seg, "start": seg[0][0], "end": seg[-1][0], "num": n,
+                     "time": (seg[-1][0] - seg[0][0]).total_seconds(), "dist": seg[-1][1] - seg[0][1],
+                     "up": up, "down": down, "hr_avg": None, "hr_max": max((x[3] for x in seg if x[3]), default=None),
+                     "step": None, "lap": {}})
+    return laps
+
+
 def _target(step: dict | None):
     if not step:
         return None
     lo, hi = step.get("custom_target_heart_rate_low"), step.get("custom_target_heart_rate_high")
-    if isinstance(lo, (int, float)) and isinstance(hi, (int, float)) and 60 <= lo <= hi:
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    if num(lo) and num(hi) and 60 <= lo <= hi:
         # depending on watch/library encoded as beats or beats + 100
         return [int(lo - 100), int(hi - 100)] if lo > 230 else [int(lo), int(hi)]
+    if num(hi) and 60 <= hi:  # only an upper limit ("under 150"; the lower value may come as text)
+        return [None, int(hi - 100) if hi > 230 else int(hi)]
     return None
 
 
@@ -246,27 +285,32 @@ def analyse(path: Path) -> dict:
     for r, p in zip(laps, phases):
         before = groups[-1][1][-1] if groups else None
         auto_lap = before is not None and str(before["lap"].get("lap_trigger")) in ("distance", "position_lap", "position_waypoint")
-        if groups and groups[-1][0] == p and (p in ("warm", "cool") or (p == "int" and auto_lap and before["step"] == r["step"])):
+        if groups and groups[-1][0] == p and (p in ("warm", "cool", "easy") or (p == "int" and auto_lap and before["step"] == r["step"])):
             groups[-1][1].append(r)
         else:
             groups.append((p, [r]))
     n_int = sum(1 for p, _ in groups if p == "int")
     interval = n_int >= 2
-    if not interval:  # e.g. easy run as a one-step workout: just show laps
-        groups = [("lap", [r]) for r in laps]
+    per_km = False
+    if not interval:  # easy/long run (also as a one-step workout): splits per km, otherwise per lap
+        km = _km_laps(recs)
+        per_km = bool(km)
+        groups = [("km", [r]) for r in km] if km else [("lap", [r]) for r in laps]
 
-    sections, counter = [], {"int": 0, "rec": 0, "lap": 0}
+    sections, counter = [], {"int": 0, "rec": 0, "lap": 0, "easy": 0, "km": 0}
     for p, rs in groups:
         step = steps.get(rs[0]["step"]) if rs[0]["step"] is not None else None
         if p in counter:
             counter[p] += 1
         label = {"warm": "Warm-up", "cool": "Cool-down", "int": f"Rep {counter['int']}",
-                 "rec": f"Recovery {counter['rec']}", "lap": f"Lap {counter['lap']}"}[p]
+                 "rec": f"Recovery {counter['rec']}", "lap": f"Lap {counter['lap']}",
+                 "easy": "Easy part" if counter["easy"] <= 1 else f"Easy part {counter['easy']}",
+                 "km": f"km {counter['km']}"}[p]
         sections.append(_section(rs, p, label, _target(step)))
 
     total = _section(laps, "total", "Total")
     total["share_above_easy"] = _round((_share_above(recs, EASY_LIMIT) or 0) * 100)
-    result = {"ok": True, "interval": interval, "sections": sections, "total": total,
+    result = {"ok": True, "interval": interval, "per_km": per_km, "sections": sections, "total": total,
                 "start": laps[0]["start"].isoformat() if laps[0]["start"] else None,
                 "workout": bool(steps)}
     if interval:
@@ -363,7 +407,7 @@ def checks(e: dict, plan: dict, day: dict | None) -> list[dict]:
     if e.get("interval"):
         ints = [a for a in e["sections"] if a["phase"] == "int"]
         z = e["intervals"]
-        target = next((a["target_hr"] for a in ints if a.get("target_hr")), None) or plan_hf
+        target = next((a["target_hr"] for a in ints if a.get("target_hr") and a["target_hr"][0]), None) or plan_hf
         hr = z.get("hr_avg")
         if target and hr:
             if hr["max"] > target[1]:
@@ -417,14 +461,14 @@ def checks(e: dict, plan: dict, day: dict | None) -> list[dict]:
             add("recovery", "info", f"Recovery avg {_pace(rec['time_s'])} min, HR at end {rec['hr_end_min']}–{rec['hr_end_max']}", None, 8)
         too_fast = []
         for a in e["sections"]:
-            if a["phase"] in ("warm", "cool") and a.get("hr_avg"):
+            if a["phase"] in ("warm", "cool", "easy") and a.get("hr_avg"):
                 limit = (a.get("target_hr") or [None, EASY_LIMIT])[1]
                 if a["hr_avg"] > limit:
                     too_fast.append((a["label"], a["hr_avg"], limit))
                 else:
-                    add(f"{a['phase']}_hf", "ok", f"{a['label']} easy: avg HR {a['hr_avg']} (under {limit})")
+                    add(f"{a['phase']}_hf", "ok", f"{a['label']}{'' if a['phase'] == 'easy' else ' easy'}: avg HR {a['hr_avg']} (under {limit})")
         if too_fast:
-            names = " and ".join(x[0] for x in too_fast).replace("Warm-up and Cool-down", "Warm-up and cool-down")
+            names = " and ".join(x[0] for x in too_fast).replace("Warm-up and Cool-down", "Warm-up and cool-down").replace(" and Easy part", " and easy part")
             add("warm_cool_hr", "warn", f"{names} too fast: avg HR {' / '.join(str(x[1]) for x in too_fast)} (target under {too_fast[0][2]})",
                 f"{names.replace('Warm-up and cool-down', 'warm-up/cool-down').lower()} too fast", 5)
     else:
@@ -453,7 +497,7 @@ def _finding(e: dict, pr: list[dict]) -> str:
     g = e["total"]
     if e.get("interval"):
         z = e["intervals"]
-        part = f"{z['n']} × {_pace(z['time_s'])}"
+        part = f"{z['n']} × {_pace(z['time_s'])}" + (" strides" if (z.get("time_s") or 99) <= 45 else "")
         if z.get("uphill"):
             part += f" uphill ({_f1(z['grade_pct'] or 0)} %)"
             if z.get("vam"):
@@ -503,6 +547,9 @@ def _comparison(base: Path, aid: str, e: dict) -> dict | None:
         others = _analysis_cached(base, z["activity_id"])
         if not others or not others.get("interval") or others["intervals"].get("uphill") != uphill:
             continue
+        a_t, b_t = e["intervals"].get("time_s") or 0, others["intervals"].get("time_s") or 0
+        if not a_t or not b_t or not 0.5 <= b_t / a_t <= 2:
+            continue
         iz = others["intervals"]
         return {"id": z["activity_id"], "date": z["date"], "name": z.get("name"), "n": iz["n"],
                 "time_s": iz["time_s"], "grade_pct": iz.get("grade_pct"),
@@ -512,7 +559,7 @@ def _comparison(base: Path, aid: str, e: dict) -> dict | None:
 
 
 _CACHE_FILE: Path | None = None
-CACHE_VERSION = 3  # increase when the analysis changes (old entries are then recalculated)
+CACHE_VERSION = 4  # increase when the analysis changes (old entries are then recalculated)
 
 
 def cache_file(path: Path) -> None:
@@ -633,6 +680,8 @@ def progress(base: Path, days: int = PROGRESS_DAYS) -> dict:
         if not e or not e.get("ok") or not e.get("interval"):
             continue
         iz = e["intervals"]
+        if (iz.get("time_s") or 0) < 60:  # strides: no meaningful VAM/GAP progress
+            continue
         name = z.get("name") or ""
         sessions.append({
             "id": aid, "date": z["date"], "name": name, "n": iz["n"], "time_s": iz["time_s"],

@@ -332,7 +332,7 @@ def _calendar_run(uv: str, env: dict, flags: int):
 def _sync_run(command: list[str], start: float):
     code, expired = None, threading.Event()
     try:
-        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", DASHBOARD_SYNC="1")  # calendar step: see _calendar_run
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
         proc = subprocess.Popen(command, cwd=str(BASE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, env=env, **_popen_options(flags),

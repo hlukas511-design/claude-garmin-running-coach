@@ -21,6 +21,8 @@ from __future__ import annotations
 import csv
 import json
 import os
+import shutil
+import subprocess
 import sys
 import time
 from datetime import date, datetime, timedelta
@@ -459,8 +461,38 @@ def sync(args: list[str]) -> int:
                  + (f", {log.warnings} warnings – see sync.log" if log.warnings else "") + ")\n"
                  + summary_line + "\n")
     _refresh_conditions()
+    _upload_workouts()
     log(f"=== Done ({log.warnings} warnings).")
     return 0
+
+
+def _upload_workouts() -> None:
+    """Training plan → Garmin calendar / watch (garmin_calendar.py --auto: uploads only when the plan changed).
+    Skipped when the dashboard's Sync button runs this script – the dashboard does that step itself."""
+    if os.environ.get("DASHBOARD_SYNC"):
+        return
+    script = BASE / "garmin_calendar.py"
+    if not script.is_file() or not (BASE / "coach" / "training_plan.json").is_file():
+        return
+    home_bin = Path.home() / ".local" / "bin"
+    uv = shutil.which("uv") or next((str(p) for p in (home_bin / "uv.exe", home_bin / "uv") if p.is_file()), None)
+    if not uv:
+        log("Garmin calendar not updated: uv not found")
+        return
+    try:
+        r = subprocess.run([uv, "run", str(script), "--auto"], cwd=str(BASE), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180, stdin=subprocess.DEVNULL,
+                           env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1"),
+                           creationflags=0x08000000 if os.name == "nt" else 0)  # no console window on Windows
+        line = next((x for x in r.stdout.splitlines() if x.startswith("GARMIN-CALENDAR:")), None)
+        last = next((x.strip() for x in reversed((r.stdout + r.stderr).splitlines()) if x.strip()), "")
+        text = line.split(":", 1)[1].strip() if line else last or f"code {r.returncode}"
+        if r.returncode == 0:
+            log(f"Garmin calendar: {text}")
+        else:
+            log(f"Garmin calendar not updated: {text} (login needed? start garmin_calendar once)", warn=True)
+    except Exception as e:
+        log(f"Garmin calendar not updated: {short(e)}", warn=True)
 
 
 def _refresh_conditions() -> None:
