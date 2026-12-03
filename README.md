@@ -66,6 +66,9 @@ requests for weather (Open-Meteo) and the avalanche report.
   "evaluate today's session" for a full review.
 - **Weekly check-in** (e.g. Sunday): write *"check-in"* in a Claude chat with the folder connected. Claude reviews
   the week, asks a few questions and writes next week's plan; one click on **Sync** sends the workouts to the watch.
+- **On the phone (optional):** ask Claude *"set up the dashboard on my phone"* – it publishes a private, read-only copy
+  of the dashboard in your Claude account, refreshes it twice a day while your computer is on, and you add it to the
+  home screen (iPhone and Android). Steps: `SETUP_WITH_CLAUDE.md`, section "Optional – dashboard on the phone".
 - **Anything changes** (illness, travel, a new race): just tell Claude – it adjusts the plan.
 - So every new chat knows its role, save this as instructions in a Claude project:
   *"You are my endurance coach. At the start of every chat read COACHING_WITH_CLAUDE.md and coach/athlete_profile.md

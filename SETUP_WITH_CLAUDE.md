@@ -205,11 +205,47 @@ Use the templates in this folder and the schema in `COACHING_WITH_CLAUDE.md`:
    dashboard's **Sync** button uploads changed workouts automatically.
 3. Explain the routine in three sentences: train, sync after sessions, ask Claude to evaluate sessions; weekly
    check-in on the agreed day ("check-in" in the chat), where Claude reviews the week and writes the next one.
-4. Optional, if the person wants to see the dashboard on their phone and an artifact/page tool is available in
-   Claude: build the read-only snapshot with `uv run dashboard/snapshot.py` and publish the files of
-   `dashboard/snapshot/` as a **private** page (it contains their health data – never share or make it public);
-   they can add it to the phone's home screen from the browser. Refreshing it needs a scheduled task in Claude.
+4. Optional: offer the **dashboard on the phone** (see the section "Optional – dashboard on the phone" below).
 5. Suggest saving these instructions for future chats (e.g. as Claude project instructions):
    *"You are my endurance coach. At the start of every chat read COACHING_WITH_CLAUDE.md and
    coach/athlete_profile.md in my coaching folder, then my current data in data/."*
 6. Tell them setup is complete and what you will do at the first check-in.
+
+## Optional – dashboard on the phone
+
+A read-only copy of the dashboard as a **private page in their Claude account**: same views, day picker, plan with
+exercise checklist, check-ins (read-only); it works on iPhone and Android, also when the computer is off, and shows
+the state of the last refresh. Offer it at the end of the setup or whenever they ask. It needs a page/artifact
+publishing tool in Claude and scheduled tasks; if this session has neither, say so and skip it.
+
+1. **Explain first and ask for consent:** the page holds their health data on Anthropic's servers (private to
+   their account, never shared). The refresh runs only while their computer is on and the Claude desktop app is open.
+2. **Build:** `uv run --quiet dashboard/snapshot.py` → `dashboard/snapshot/` (index.html, app.js, style.css,
+   theme.js, snapshot.json, vendor/chart.umd.min.js; git-ignored). No internet needed – the weather comes from
+   `data/conditions/`, which the daily sync fills.
+3. **Publish** all files of `dashboard/snapshot/` as **one new private page** titled "Training", publishing the
+   files as they are (a files-based publish tool, paths relative to the folder). Note the page's ID and link.
+4. **Check** that the page opens and its HTML starts with `<!DOCTYPE html>`. Some publishing tools wrap the page in
+   an extra HTML frame with a white base style; remove it if an edit tool is available – otherwise it is harmless
+   (the page's own styles override it).
+5. **Scheduled refresh:** create a scheduled task that needs this computer, e.g. daily at 12:00 and 20:00 (after
+   the morning sync and after evening training), with this prompt – fill in the folder path and the page ID:
+
+   ```
+   Refresh the private phone snapshot of my training dashboard. Do only these steps, quietly, and do not change any other files.
+   1. On my computer, run: cd "<project folder>" && uv run --quiet dashboard/snapshot.py
+      If the computer cannot be reached or the command fails, stop and report the error in one line.
+   2. Stage every file of <project folder>/dashboard/snapshot/ (recursively). Do not open, edit or re-type them,
+      and do not read the page's current files.
+   3. Republish the existing page <page ID> (never create a new one) with these unchanged files, paths relative to
+      the snapshot folder with forward slashes (e.g. vendor/chart.umd.min.js), on top of the live version; keep the
+      title. If the page is shared with anyone, keep its sharing as it is.
+   4. If the published index.html starts with an extra wrapper before "<!DOCTYPE html>" and an edit tool is
+      available, remove it; otherwise leave it – it is harmless – and do not report it as a problem.
+   5. Finish with one line: snapshot size and build time.
+   The snapshot contains my personal training data; it must only ever go to this private page.
+   ```
+6. **Home screen:** open the link in the phone's browser (iPhone: Safari, Android: Chrome), sign in to Claude once,
+   then Share → "Add to Home Screen" (iPhone) or ⋮ → "Add to Home screen" (Android). The Claude app also lists the
+   page under artifacts.
+7. Note the page link, its ID and the task in `coach/athlete_profile.md`, so later chats can find them.
