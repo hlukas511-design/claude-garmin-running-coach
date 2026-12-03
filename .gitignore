@@ -30,6 +30,8 @@ backup_*/
 # Caches, runtime and binary files
 # ------------------------------------------------------------------
 dashboard/.cache/
+# Phone snapshot (contains your data)
+dashboard/snapshot/
 dashboard/.port
 __pycache__/
 *.pyc

@@ -458,8 +458,22 @@ def sync(args: list[str]) -> int:
                  f"Last successful sync: {now} ({days} days reloaded"
                  + (f", {log.warnings} warnings – see sync.log" if log.warnings else "") + ")\n"
                  + summary_line + "\n")
+    _refresh_conditions()
     log(f"=== Done ({log.warnings} warnings).")
     return 0
+
+
+def _refresh_conditions() -> None:
+    """Weather + avalanche report for the dashboard and the phone snapshot (optional, never fails the sync)."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "dashboard"))
+        import conditions
+        conditions.set_store(OUT / "conditions")
+        r = conditions.refresh()
+        ok = [k for k in ("weather", "avalanches") if (r.get(k) or {}).get("ok")]
+        log(f"Conditions saved ({', '.join(ok) or 'nothing reachable'}).")
+    except Exception as e:
+        log(f"Conditions not updated: {short(e)}")
 
 
 def main() -> int:

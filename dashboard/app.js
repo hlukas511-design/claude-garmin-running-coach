@@ -149,7 +149,8 @@ function zoneStrip(a, D, { large = false } = {}) {
   if (tot <= 0) return "";
   const parts = zm.min.map((m, i) => ({ m, i })).filter((t) => t.m >= 0.5);
   const title = zm.min.map((m, i) => `${D.zones[i][0]} ${fHours(m)}`).join(" · ");
-  return `<div class="zs${large ? " large" : ""}" title="Time in zone: ${esc(title)}" role="img" aria-label="Time in zone: ${esc(title)}">
+  const tipText = zm.min.map((m, i) => `${D.zones[i][0]} · ${D.zones[i][1][0]}–${D.zones[i][1][1]} bpm\t${fHours(m)} · ${nf((m / tot) * 100)} %`).join("\n");
+  return `<div class="zs${large ? " large" : ""}" data-tip-head="Time in zone" title="${esc(tipText)}" role="img" aria-label="Time in zone: ${esc(title)}">
     <span class="zs-track">${parts.map((t) => `<i class="zs-${t.i + 1}" style="flex-grow:${t.m.toFixed(2)}"></i>`).join("")}</span>
     ${large ? `<span class="zs-text">${parts.map((t) => `<span><b class="zs-p zs-${t.i + 1}"></b>${esc(D.zones[t.i][0])} ${fHours(t.m)}</span>`).join("")}</span>` : ""}
   </div>`;
@@ -194,7 +195,27 @@ function toast(kind, title, text, durationMs) {
 }
 
 /* ------------------------------------------------------------ Loading */
+// Phone snapshot (dashboard/snapshot.py): all API answers come from snapshot.json, read-only, no server.
+const SNAP_URL = window.SNAPSHOT_URL || null;
+let snapPromise = null;
+if (SNAP_URL) document.documentElement.classList.add("snapshot");
+async function snapFetch(url) {
+  if (!snapPromise) snapPromise = fetch(SNAP_URL, { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))));
+  let snap;
+  try { snap = await snapPromise; } catch (e) { snapPromise = null; return { ok: false, error: "Snapshot data not available" }; }
+  const u = new URL(url, "https://snapshot.local"), p = u.pathname;
+  if (p === "/api/conditions") {
+    const d = u.searchParams.get("date");
+    const missing = { ok: false, error: "Not stored for this day" };
+    return snap.conditions[d || "live"] || { ok: true, weather: missing, avalanches: missing };
+  }
+  if (p === "/api/session") return snap.sessions[u.searchParams.get("id")] || { ok: false, error: `The phone snapshot includes analyses of runs from the last ${snap.session_days} days only – open the dashboard on your PC for older sessions.` };
+  if (p === "/api/sync") return { ok: true, running: false };
+  if (p === "/api/status") return { ...(snap.api[p] || { ok: false }), snapshot_built: snap.built };
+  return snap.api[p] || { ok: false, error: "Not included in the snapshot" };
+}
 async function fetchJson(url) {
+  if (SNAP_URL) return snapFetch(url);
   try {
     const r = await fetch(url, { cache: "no-store" });
     if (!r.ok) return { ok: false, error: `HTTP ${r.status}` };
@@ -208,6 +229,7 @@ let loading = false;
 async function load() {
   if (loading) return;
   loading = true;
+  snapPromise = null; // snapshot: read the (possibly republished) file again
   const btn = $("reload-btn");
   btn.classList.add("loading"); btn.setAttribute("aria-busy", "true");
   const [plan, act, days, status] = await Promise.all([
@@ -219,7 +241,7 @@ async function load() {
   renderAll();
   setTimeout(() => { btn.classList.remove("loading"); btn.removeAttribute("aria-busy"); }, 300);
   loading = false;
-  if (!status.ok && status.error === "Server not reachable") toast("error", "Server not reachable", "Is dashboard\\server.py still running?");
+  if (!SNAP_URL && !status.ok && status.error === "Server not reachable") toast("error", "Server not reachable", "Is dashboard\\server.py still running?");
 }
 
 /* ------------------------------------------------------------ Garmin-Sync */
@@ -344,9 +366,12 @@ function renderSyncChip(D) {
   const min = (Date.now() - t.getTime()) / 6e4, h = min / 60;
   const age = min < 5 ? "just now" : min < 60 ? `${Math.round(min)} min ago` : h < 48 ? `${Math.floor(h)} h ago` : `${Math.floor(h / 24)} days ago`;
   el.classList.add(h < SYNC_YELLOW_H ? "fresh" : h <= SYNC_RED_H ? "moderate" : "stale");
-  txt.innerHTML = `<span class="garmin">Garmin · </span>${esc(age)}`;
-  el.title = `Last sync: ${t.toLocaleString("en-GB", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}`
-    + (h > SYNC_RED_H ? `\nOlder than ${SYNC_RED_H} h – please sync.` : "");
+  const fmt = (d) => d.toLocaleString("en-GB", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  txt.innerHTML = `<span class="garmin">${SNAP_URL ? "Snapshot · " : "Garmin · "}</span>${esc(age)}`;
+  el.title = `Last sync\t${fmt(t)}`
+    + (SNAP_URL && st.snapshot_built ? `\nSnapshot built\t${fmt(new Date(st.snapshot_built))}\nRead-only copy – it updates after the next sync on your PC.` : "")
+    + (!SNAP_URL && h > SYNC_RED_H ? `\nOlder than ${SYNC_RED_H} h – please sync.` : "");
+  if (SNAP_URL) el.dataset.tipHead = "Phone snapshot";
   el.setAttribute("aria-label", el.title);
 }
 
@@ -371,11 +396,13 @@ function setViewDay(d) {
   if (!d) return;
   if (d > maxDay()) d = maxDay();
   viewDay = key(d) === key(today()) ? null : key(d);
-  try {
-    const u = new URL(location.href);
-    if (viewDay) u.searchParams.set("date", viewDay); else u.searchParams.delete("date");
-    history.replaceState(null, "", u);
-  } catch { /* ignore */ }
+  if (!SNAP_URL) {
+    try {
+      const u = new URL(location.href);
+      if (viewDay) u.searchParams.set("date", viewDay); else u.searchParams.delete("date");
+      history.replaceState(null, "", u);
+    } catch { /* ignore */ }
+  }
   weekSelected = null;
   renderAll();
 }
@@ -618,7 +645,7 @@ function renderToday(D) {
   $("today-content").innerHTML = html;
   $("today-actual").innerHTML = acts.length ? `<div class="completed">${acts.map((a) => actBlock(a, day, D)).join("")}</div>`
     : `<div class="actual-empty"><span class="actual-empty-icon" aria-hidden="true">◷</span><p>${future ? "This day is still ahead." : day && day.type === "rest" ? "Rest day – no activity recorded." : D.isToday ? "No activity recorded yet." : "No activity recorded."}</p>
-       ${D.isToday ? `<p class="muted small">After training, click “Sync” – the analysis appears here automatically.${D.actError ? ` (${esc(D.actError)})` : ""}</p>`
+       ${D.isToday ? `<p class="muted small">${SNAP_URL ? "Sessions appear here after the next sync on your PC." : "After training, click “Sync” – the analysis appears here automatically."}${D.actError ? ` (${esc(D.actError)})` : ""}</p>`
         : future ? `<p class="muted small">Completed sessions appear here after the sync on that day.</p>` : D.actError ? `<p class="muted small">${esc(D.actError)}</p>` : ""}</div>`;
   loadEvaluations(D);
 }
@@ -701,7 +728,7 @@ function repBars(r, D) {
   const target = ints.find((a) => Array.isArray(a.target_hr)) ? ints.find((a) => Array.isArray(a.target_hr)).target_hr : null;
   const rows = ints.map((a, i) => {
     const v = value(a), hr = isNum(a.hr_last60) ? a.hr_last60 : a.hr_avg, above = isNum(hr) && hr > threshold;
-    return `<div class="repeat" title="Rep ${i + 1}: ${fDurationS(a.time_s)} · ${nf(a.dist_m)} m · ${nf(a.up_m)} m gain · ${nf(a.grade_pct, 1)} % · pace ${fPace(a.pace_s)} · GAP ${fPace(a.gap_s)} · VAM ${nf(a.vam)} · avg HR ${nf(a.hr_avg)} · last minute ${nf(a.hr_last60)} · end ${nf(a.hr_end)}">
+    return `<div class="repeat" data-tip-head="Rep ${i + 1} · ${fDurationS(a.time_s)}" title="Distance\t${nf(a.dist_m)} m · ${nf(a.up_m)} m gain · ${nf(a.grade_pct, 1)} %\nPace / GAP\t${fPace(a.pace_s)} / ${fPace(a.gap_s)}\nVAM\t${nf(a.vam)} m/h\nHR avg / last min / end\t${nf(a.hr_avg)} / ${nf(a.hr_last60)} / ${nf(a.hr_end)}">
       <span class="repeat-n">${i + 1}</span>
       <span class="repeat-track">${band ? `<i class="band" style="left:${pos(band[0])}%;width:${pos(band[1]) - pos(band[0])}%"></i>` : ""}<b style="width:${isNum(v) ? pos(v) : 0}%"></b></span>
       <span class="repeat-value">${uphill ? nf(a.vam) : fPace(a.gap_s)}</span>
@@ -830,7 +857,7 @@ function renderReadiness(D) {
     const f = fields[i];
     const value = m.missing ? `<span class="muted">–</span>` : `${m.value}${m.unit ? `<small> ${esc(m.unit)}</small>` : ""}`;
     const note = m.missing ? (m.prev ? `last ${nf(m.prev.v, m.unit === "h" ? 1 : 0)} (${fShort(m.prev.d)})` : "no data") : m.st === "green" ? m.ref.replace(/ · [Bb]aseline.*$/, "") : m.rating.replace(/^[✓!✕]\s*/, "");
-    return `<div class="factor st-${m.st}" title="${esc(m.label)} · ${esc(m.title || m.ref)} · line: last 21 days">
+    return `<div class="factor st-${m.st}" data-tip-head="${esc(m.label)}" title="${esc(cap(String(m.title || m.ref).split(" · ").join("\n")))}\nLine: last 21 days">
       <div class="f-head"><span class="f-name">${esc(short[m.label] || m.label)}</span><span class="f-value">${value}</span></div>
       ${sparkline(series(f.field), f.spark)}
       <span class="f-note">${esc(note)}</span>
@@ -839,7 +866,7 @@ function renderReadiness(D) {
   const why = a.reasons.length ? `<details class="mini-expand"><summary>Why?</summary><ul class="list">${a.reasons.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></details>` : "";
   $("readiness-content").innerHTML = `<div class="ready-head st-${a.level}" role="status">
       <span class="ring" aria-hidden="true">${icon}</span>
-      <div><div class="card-title">${recTitle} ${info(`Line = last 21 days · shaded = HRV band ${a.band[0]}–${a.band[1]} ms${a.bandGarmin ? " (Garmin's personal baseline)" : ""} · dashed = limit or guide value. Red: resting HR above ${a.rhrLimit} or HRV below ${a.band[0]} → quality session easy.`)}</div>
+      <div><div class="card-title">${recTitle} ${info(`Line\tlast 21 days\nShaded\tHRV band ${a.band[0]}–${a.band[1]} ms${a.bandGarmin ? " (Garmin baseline)" : ""}\nDashed\tlimit or guide value\nRed when resting HR is above ${a.rhrLimit} or HRV below ${a.band[0]} → run the quality session easy.`)}</div>
         <div class="ready-word">${esc(word)}</div><div class="ready-sentence">${esc(sentence)}</div>${why}</div>
     </div>
     <div class="factors">${tiles}${formTile(D)}</div>
@@ -852,7 +879,7 @@ function formTile(D) {
   const i = P.iToday, z = P.zone, tsb = P.tsb[i];
   const series = []; for (let k = Math.max(0, i - 20); k <= i; k++) series.push(+P.tsb[k].toFixed(1));
   const st = z.k === "risk" ? "yellow" : "green";
-  return `<div class="factor form st-${st}" title="Form = fitness minus fatigue (Garmin load of all sports, 42 / 7 days). Details under Trends → Load.">
+  return `<div class="factor form st-${st}" data-tip-head="Form" title="Fitness minus fatigue (Garmin load of all sports, 42 / 7 days)\nDetails under Trends → Load">
       <div class="f-head"><span class="f-name">Form</span><span class="f-value form-${z.k}">${(tsb > 0 ? "+" : tsb < 0 ? "−" : "") + nf(Math.abs(tsb))}</span></div>
       ${sparkline(series, { line: 0 })}
       <span class="f-note">${esc(z.t)} · fitness ${nf(P.ctl[i])}</span>
@@ -1192,7 +1219,7 @@ function renderIntensity(D) {
       <div class="target-scale" role="img" aria-label="${nf(z1)} percent, target 75 to 80 percent">
         <span class="target_zone" style="left:75%;width:5%"></span><span class="actual-mark" style="left:${Math.min(100, z1)}%"></span>
         <span class="lab" style="left:0;transform:none">0</span><span class="lab" style="left:75%">target 75–80</span><span class="lab" style="left:100%;transform:translateX(-100%)">100 %</span></div>
-      <div class="zones">${zones.map(([n, [lo, hi]], i) => `<div class="zone k-${zoneKat(i)}" title="${esc(n)} ${lo}–${hi} bpm: ${nf(pct[i], 1)} % · ${fHours(min[i])}">
+      <div class="zones">${zones.map(([n, [lo, hi]], i) => `<div class="zone k-${zoneKat(i)}" data-tip-head="${esc(n)} · ${lo}–${hi} bpm" title="Share\t${nf(pct[i], 1)} %\nTime\t${fHours(min[i])}">
         <span class="zn"><b>${esc(n)}</b> ${lo}–${hi}</span><span class="zb"><span style="width:${pct[i]}%"></span></span><span class="zw">${nf(pct[i])} % · ${fHours(min[i])}</span></div>`).join("")}</div>
       <p class="footnote">${runs.length} runs, ${fHours(total)} with HR${withoutHr ? `, ${fHours(withoutHr)} without HR not counted` : ""}. Time in zone from the HR data of the watch – an interval session splits into warm-up, reps and recoveries. Time below ${esc(zones[0][0])} counts as easy.${estimated ? ` ${estimated} ${estimated === 1 ? "run" : "runs"} without zone data counted by avg HR.` : ""}</p>
     </div>
@@ -1200,7 +1227,7 @@ function renderIntensity(D) {
       <div class="kv-l">Run time per week <span class="muted">(easy / moderate / hard · height = hours)</span></div>
       <div class="weeks-stack">${weeks.map((w, j) => {
         const s = w.k[0] + w.k[1] + w.k[2], running = j === weeks.length - 1;
-        return `<div class="ws${running ? " running" : ""}" title="Week ${isoWeek(w.mo)}${running ? " (in progress)" : ""}: ${s ? `${fHours(s)} · ` + w.k.map((m, i) => `${["easy", "moderate", "hard"][i]} ${fHours(m)} (${nf((m / s) * 100)} %)`).join(" · ") : "no runs"}">
+        return `<div class="ws${running ? " running" : ""}" data-tip-head="Week ${isoWeek(w.mo)}${running ? " · in progress" : ""}" title="${s ? `Run time\t${fHours(s)}\n` + w.k.map((m, i) => `${["Easy", "Moderate", "Hard"][i]}\t${fHours(m)} · ${nf((m / s) * 100)} %`).join("\n") : "No runs"}">
           <span class="ws-h">${s ? nf(s / 60, 1) : ""}</span>
           <span class="ws-bal">${s ? w.k.map((m, i) => `<i class="k-${["easy", "moderate", "hard"][i]}" style="height:${(m / maxWeek) * 100}%"></i>`).join("") : ""}</span>
           <span class="ws-l">${running ? "now" : isoWeek(w.mo)}</span></div>`;
@@ -1278,6 +1305,119 @@ function actDetail(a, D) {
   </div>`;
 }
 
+/* ------------------------------------------------------------ Tooltips: one card style for charts and hover texts
+   Hover texts: every element with title="…" shows the dashboard card instead of the browser's box (the title is
+   moved to data-tip on first hover). Optional data-tip-head = bold first line; "\n" = new line;
+   "key\tvalue" = aligned key/value row. Charts use the same card via Chart.js' external tooltip. */
+let tipFor = null, tipPending = null, tipTimer = 0, tipCanvas = null, lastTouch = 0;
+function tipRows(lines) {
+  return (lines || []).filter((l) => l !== "" && l !== null && l !== undefined).map((l) => {
+    const t = String(l);
+    if (t.includes("\t")) { const [k, ...v] = t.split("\t"); return `<div class="tip-kv"><span class="tip-k">${esc(k)}</span><span class="tip-v">${esc(v.join(" "))}</span></div>`; }
+    return `<div class="tip-line">${esc(t)}</div>`;
+  }).join("");
+}
+function placeTip(el, r, prefer) { // r = anchor rectangle in the viewport
+  el.style.transform = "translate(-9999px, 0)";
+  const w = el.offsetWidth, h = el.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight, m = 8, gap = 10;
+  let x, y;
+  if (prefer === "side") {
+    x = r.right + gap; if (x + w > vw - m) x = r.left - gap - w;
+    y = r.top + r.height / 2 - h / 2;
+  } else {
+    x = r.left + r.width / 2 - w / 2;
+    y = r.bottom + gap; if (y + h > vh - m && r.top - gap - h > m) y = r.top - gap - h;
+  }
+  x = Math.max(m, Math.min(x, vw - w - m)); y = Math.max(m, Math.min(y, vh - h - m));
+  el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+}
+function adoptTitle(el) {
+  const t = el.getAttribute("title");
+  el.removeAttribute("title");
+  if (!t) return;
+  el.dataset.tip = t;
+  if (el.classList.contains("info") && !el.hasAttribute("aria-label")) el.setAttribute("aria-label", t.replace(/\t/g, " ").replace(/\n/g, ". "));
+}
+function showTip(el) {
+  tipPending = null;
+  if (el.hasAttribute("title")) adoptTitle(el);
+  const text = el.dataset.tip;
+  if (!text || !document.contains(el)) return;
+  const t = $("tip"), head = el.dataset.tipHead;
+  t.innerHTML = (head ? `<div class="tip-head">${esc(head)}</div>` : "") + tipRows(text.split("\n"));
+  t.classList.toggle("compact", !head && text.length <= 48 && !text.includes("\n"));
+  t.classList.add("on");
+  placeTip(t, el.getBoundingClientRect(), "below");
+  el.setAttribute("aria-describedby", "tip");
+  tipFor = el;
+}
+function hideTip() {
+  clearTimeout(tipTimer); tipPending = null;
+  $("tip").classList.remove("on");
+  if (tipFor) { tipFor.removeAttribute("aria-describedby"); tipFor = null; }
+}
+function hideChartTip() { $("ctip").classList.remove("on"); }
+function chartTip({ chart, tooltip: m }) {
+  const t = $("ctip");
+  if (chart.canvas !== tipCanvas) { if (m.opacity === 0 && t.dataset.chart === chart.canvas.id) hideChartTip(); return; }
+  if (m.opacity === 0 || !m.body || !m.body.length) { hideChartTip(); return; }
+  const shown = chart.data.datasets.filter((ds) => !/^Band/.test(ds.label || "")).length;
+  const [title, ...sub] = (m.title || []).filter(Boolean);
+  let html = title ? `<div class="tip-head">${esc(title)}${sub.length ? `<span class="tip-head-sub">${sub.map(esc).join(" · ")}</span>` : ""}</div>` : "";
+  html += tipRows(m.beforeBody);
+  html += `<div class="tip-body">${m.body.map((b, i) => {
+    const [first, ...more] = b.lines.flatMap((l) => String(l).split("\n"));
+    const c = m.labelColors[i] || {};
+    const bg = c.backgroundColor, bd = c.borderColor;
+    const sw = shown > 1 ? `<i class="tip-sw" style="background:${esc(bg)};box-shadow:inset 0 0 0 1px ${esc(bd)}"></i>` : "";
+    const cut = String(first ?? "").includes("\t") ? "\t" : String(first ?? "").includes(": ") ? ": " : null;
+    const row = cut ? (() => { const k = first.split(cut)[0], v = first.slice(k.length + cut.length);
+      return `<div class="tip-row">${sw}<span class="tip-k">${esc(k)}</span><span class="tip-v">${esc(v)}</span></div>`; })()
+      : `<div class="tip-row">${sw}<span class="tip-k strong">${esc(first ?? "")}</span></div>`;
+    const extra = [...more, ...b.after].filter(Boolean);
+    return row + (extra.length ? `<div class="tip-sub${sw ? " indent" : ""}">${extra.map(esc).join("<br>")}</div>` : "");
+  }).join("")}</div>`;
+  const foot = [...(m.afterBody || []), ...(m.footer || [])].filter(Boolean);
+  if (foot.length) html += `<div class="tip-foot">${tipRows(foot)}</div>`;
+  t.innerHTML = html;
+  t.dataset.chart = chart.canvas.id;
+  t.classList.add("on");
+  const r = chart.canvas.getBoundingClientRect(), px = r.left + m.caretX, py = r.top + m.caretY;
+  const el = m.dataPoints && m.dataPoints[0] && m.dataPoints[0].element, half = el && isNum(el.width) ? el.width / 2 : 4;
+  placeTip(t, { left: px - half, right: px + half, top: py, bottom: py, width: 2 * half, height: 0 }, "side");
+}
+function initTips() {
+  const target = (e) => (e.target && e.target.closest ? e.target.closest("[title], [data-tip]") : null);
+  const touchy = () => Date.now() - lastTouch < 1000; // ignore the mouse events browsers emulate after a tap
+  document.addEventListener("mouseover", (e) => {
+    const el = target(e);
+    if (touchy()) { if (el && el.hasAttribute("title")) adoptTitle(el); return; }
+    if (el && el.hasAttribute("title")) adoptTitle(el); // no browser box
+    if (el && (el === tipFor || el === tipPending)) return;
+    hideTip();
+    if (!el) return;
+    tipPending = el;
+    tipTimer = setTimeout(() => showTip(el), el.classList.contains("info") ? 80 : 300);
+  });
+  document.addEventListener("mouseout", (e) => { if (touchy()) return; const el = target(e); if (el && !el.contains(e.relatedTarget)) hideTip(); });
+  document.addEventListener("focusin", (e) => { const el = target(e); if (el && e.target === el && el.matches(":focus-visible")) showTip(el); });
+  document.addEventListener("focusout", () => { if (!touchy()) hideTip(); });
+  document.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse") { hideTip(); return; }
+    lastTouch = Date.now();
+    const el = target(e); // touch: tap shows, tap elsewhere hides
+    if (el && el !== tipFor) { hideTip(); showTip(el); } else hideTip();
+  }, true);
+  document.addEventListener("pointermove", (e) => {
+    const c = e.target && e.target.tagName === "CANVAS" ? e.target : null;
+    if (c !== tipCanvas) { tipCanvas = c; if (!c) hideChartTip(); }
+  }, { passive: true });
+  document.addEventListener("pointerdown", (e) => { tipCanvas = e.target && e.target.tagName === "CANVAS" ? e.target : null; if (!tipCanvas) hideChartTip(); }, { passive: true });
+  window.addEventListener("scroll", () => { hideTip(); hideChartTip(); }, { passive: true, capture: true });
+  window.addEventListener("blur", () => { hideTip(); hideChartTip(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { hideTip(); hideChartTip(); } });
+}
+
 /* ------------------------------------------------------------ Navigation (active section) */
 function headHeight() {
   const h = $("head").getBoundingClientRect().height;
@@ -1303,6 +1443,7 @@ document.addEventListener("DOMContentLoaded", () => {
   else chartBasis();
   $("reload-btn").addEventListener("click", load);
   initDayNav();
+  initTips();
   $("sync-btn").addEventListener("click", startSync);
   $("all-act").addEventListener("change", (e) => { showAllActs = e.target.checked; if (lastD) renderTable(lastD); });
   document.querySelectorAll("#last-switcher button").forEach((b) => b.addEventListener("click", () => {
@@ -1347,8 +1488,23 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("resize", onScroll);
   if (window.ResizeObserver) new ResizeObserver(headHeight).observe($("head"));
   const mq = window.matchMedia("(prefers-color-scheme: dark)");
-  const change = () => { if (typeof Chart !== "undefined") chartBasis(); renderAll(); };
+  const change = () => { hideTip(); hideChartTip(); updateThemeBtn(); if (typeof Chart !== "undefined") chartBasis(); renderAll(); };
   if (mq.addEventListener) mq.addEventListener("change", change); else if (mq.addListener) mq.addListener(change);
+  // light / dark switch: saved per browser; the Claude app may also set data-theme on the page
+  const isDark = () => { const t = document.documentElement.getAttribute("data-theme"); return t ? t === "dark" : mq.matches; };
+  function updateThemeBtn() {
+    const b = $("theme-btn"), dark = isDark(), label = dark ? "Switch to light mode" : "Switch to dark mode";
+    b.classList.toggle("is-dark", dark);
+    b.setAttribute("aria-label", label);
+    b.removeAttribute("title"); b.dataset.tip = label;
+  }
+  $("theme-btn").addEventListener("click", () => {
+    const next = isDark() ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("theme", next); } catch { /* ignore */ }
+  });
+  new MutationObserver(change).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  updateThemeBtn();
   load().then(markActive);
 });
 
@@ -1362,14 +1518,8 @@ function chartBasis() {
   Chart.defaults.animation = false;
   Chart.defaults.maintainAspectRatio = false;
   Chart.defaults.plugins.legend.display = false;
-  Chart.defaults.plugins.tooltip.backgroundColor = css("--surface");
-  Chart.defaults.plugins.tooltip.titleColor = css("--ink");
-  Chart.defaults.plugins.tooltip.bodyColor = css("--ink-2");
-  Chart.defaults.plugins.tooltip.borderColor = css("--axis");
-  Chart.defaults.plugins.tooltip.borderWidth = 1;
-  Chart.defaults.plugins.tooltip.padding = 8;
-  Chart.defaults.plugins.tooltip.cornerRadius = 6;
-  Chart.defaults.plugins.tooltip.displayColors = false;
+  Chart.defaults.plugins.tooltip.enabled = false; // HTML card instead of the canvas box (see chartTip)
+  Chart.defaults.plugins.tooltip.external = chartTip;
 }
 function draw(id, config) {
   if (charts[id]) { charts[id].destroy(); delete charts[id]; }
@@ -1705,21 +1855,33 @@ function renderSeason(D) {
         tooltip: {
           filter: (item) => isNum(item.raw) && item.raw > 0,
           callbacks: {
-            title: (items) => { const w = weeks[items[0].dataIndex]; return `${labels[w.idx]} · ${fTM(w.start)}–${fTM(addDays(w.start, 6))}${w.time === "now" ? " (in progress)" : ""}${w.block ? ` · ${w.block.name}` : ""}${w.plan && w.plan.deload ? " · deload week" : ""}`; },
-            label: (c) => `${c.dataset.label.replace(" (planned)", "")}: ${fHours(c.raw * 60)}`,
+            title: (items) => {
+              if (!items.length) return "";
+              const w = weeks[items[0].dataIndex];
+              const sub = [w.time === "now" ? "in progress" : w.time === "upcoming" ? "planned" : "", w.block ? w.block.name : "", w.plan && w.plan.deload ? "deload week" : ""].filter(Boolean).join(" · ");
+              return [`${labels[w.idx]} · ${fTM(w.start)}–${fTM(addDays(w.start, 6))}`, sub];
+            },
+            label: (c) => {
+              const w = weeks[c.dataIndex], sp = c.dataset._sport, name = c.dataset.label.replace(" (planned)", "");
+              const plan = w.time === "now" && w.plan ? w.plan.sport[sp] || 0 : 0;
+              return `${name}\t${fHours(c.raw * 60)}${plan > 0 ? ` of ${fHours(plan * 60)}` : ""}`;
+            },
             footer: (items) => {
+              if (!items.length) return [];
               const w = weeks[items[0].dataIndex], z = [];
-              if (w.time !== "upcoming") z.push(`Total ${fHours(w.actualSum * 60)}${w.elev ? ` · ${nf(w.elev)} m` : ""}`);
-              if (w.plan) {
-                const [lo, hi] = w.plan.range;
-                const rangeText = `${lo === hi ? nf(lo, 1) : `${nf(lo, 1)}–${nf(hi, 1)}`} h`;
-                if (w.time === "now") {
-                  z.push(`Week plan ${fHours(w.plan.sum * 60)} (target ${rangeText})`);
-                  const parts = SPORTS.filter((s) => w.plan.sport[s.k] > 0).map((s) => `${s.name} ${fHours(w.plan.sport[s.k] * 60)}`);
-                  if (parts.length) z.push(`planned: ${parts.join(", ")}`);
-                } else z.push(`${w.time === "upcoming" ? "Planned" : "Target"} ${rangeText}`);
-                if (w.plan.note) z.push(w.plan.note);
-              } else if (w.time === "upcoming") z.push("not planned yet");
+              const rangeText = w.plan ? (([lo, hi]) => `${lo === hi ? nf(lo, 1) : `${nf(lo, 1)}–${nf(hi, 1)}`} h`)(w.plan.range) : "";
+              if (w.time === "upcoming") {
+                if (w.plan) { z.push(`Total planned\t${fHours(w.plan.sum * 60)}`); z.push(`Target\t${rangeText}`); } else z.push("Not planned yet");
+              } else {
+                z.push(`Total\t${fHours(w.actualSum * 60)}${w.time === "now" && w.plan ? ` of ${fHours(w.plan.sum * 60)}` : ""}`);
+                if (w.elev) z.push(`Elevation on foot\t${nf(w.elev)} m`);
+                if (w.plan) z.push(`Target\t${rangeText}`);
+                if (w.time === "now" && w.plan) {
+                  const open = SPORTS.filter((s) => w.plan.sport[s.k] > 0 && !(w.actual[s.k] > 0)).map((s) => `${s.name} ${fHours(w.plan.sport[s.k] * 60)}`);
+                  if (open.length) z.push(`Not started yet\t${open.join(", ")}`);
+                }
+              }
+              if (w.plan && w.plan.note) z.push(w.plan.note);
               return z;
             },
           },

@@ -2,7 +2,7 @@
    Training dashboard – design system
    8 px grid · type 12/14/16/20/28 · light/dark automatic
    ========================================================================== */
-:root {
+:root, :root[data-theme="light"] {
   color-scheme: light;
   /* Surfaces and text */
   --page: #f3f2ee;
@@ -50,7 +50,7 @@
   --head-h: 64px;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --page: #0f0f0e;
     --surface: #1b1b19;
@@ -83,6 +83,38 @@
     --band: rgba(51, 140, 237, 0.18);
   }
 }
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0f0f0e;
+    --surface: #1b1b19;
+    --surface-2: #242422;
+    --surface-3: #2e2e2b;
+    --ink: #f0efea;
+    --ink-2: #c9c7be;
+    --muted: #a19f96;       /* 6.3:1 on --surface */
+    --grid: #2b2b28;
+    --axis: #45443f;
+    --line: rgba(255, 255, 255, 0.07);
+    --focus: #6aabf1;
+
+    --c-easy: #338ced;
+    --c-moderate: #d28e05;
+    --c-hard: #eb6263;
+    --c-rest: #6f6d67;
+    --c-bike: #9887ef;
+    --c-ski_tour: #22b5cf;
+    --c-other: #8995a3;
+    --c-run: #3fb67f;
+    --c-strength: #d08f45;
+    --c-races-a: #e0609a;
+
+    --good-bg: #15301a; --warn-bg: #33270b; --crit-bg: #3a1818; --neutral-bg: #262624;
+    --good-ink: #6ee07f; --warn-ink: #f5bd45; --crit-ink: #ff9b9b;
+
+    --bar: #46453f;
+    --bar-current: #f0efea;
+    --band: rgba(51, 140, 237, 0.18);
+  }
 
 /* Intensity classes only set --c; components read --c */
 .k-easy { --c: var(--c-easy); }
@@ -326,7 +358,10 @@ details.more[open] { padding-bottom: var(--r2); }
 .repeat-gap { text-align: right; color: var(--ink-2); }
 .repeat-hr { text-align: right; font-weight: 600; color: var(--ink-2); }
 .repeat-hr.above { color: #c75a00; }
-@media (prefers-color-scheme: dark) { .repeat-hr.above { color: #ffa24d; } }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .repeat-hr.above { color: #ffa24d; }
+}
+:root[data-theme="dark"] .repeat-hr.above { color: #ffa24d; }
 .band-leg { display: inline-block; width: 10px; height: 8px; border-radius: 2px; margin: 0 2px 0 6px; background: color-mix(in srgb, var(--good) 22%, transparent); box-shadow: inset 0 0 0 1px var(--good); vertical-align: -1px; }
 .secondary { font-size: var(--t-xs); color: var(--ink-2); margin-bottom: 6px; line-height: 1.8; }
 .secondary b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -726,3 +761,53 @@ figure.chart figcaption .muted { font-weight: 400; }
   .btn-primary .sync-text { display: none; }
 }
 @media (forced-colors: active) { .cal-dot { forced-color-adjust: none; } .cal-d.is-view { outline: 2px solid CanvasText; } }
+
+/* ------------------------------------------------------------ Tooltip card (hover texts and charts) */
+:root { --tip-bg: #ffffff; --tip-line: rgba(22, 22, 20, 0.10); --tip-shadow: 0 12px 32px rgba(20, 20, 18, .16), 0 2px 6px rgba(20, 20, 18, .08); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --tip-bg: #2a2a27; --tip-line: rgba(255, 255, 255, 0.10); --tip-shadow: 0 14px 36px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .35); }
+}
+:root[data-theme="dark"] { --tip-bg: #2a2a27; --tip-line: rgba(255, 255, 255, 0.10); --tip-shadow: 0 14px 36px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .35); }
+.tip {
+  position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none;
+  max-width: min(340px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 10px;
+  background: var(--tip-bg); color: var(--ink-2); box-shadow: var(--tip-shadow), 0 0 0 1px var(--tip-line);
+  font: 400 var(--t-xs)/1.45 var(--font); text-align: left; text-transform: none; letter-spacing: normal; white-space: normal;
+  opacity: 0; visibility: hidden; transition: opacity .12s ease, visibility 0s linear .12s;
+}
+.tip.on { opacity: 1; visibility: visible; transition: opacity .12s ease; }
+.tip.compact { padding: 6px 10px; color: var(--ink); font-weight: 500; }
+.tip-head { color: var(--ink); font-weight: 650; font-size: var(--t-xs); margin-bottom: 6px; }
+.tip-head:last-child { margin-bottom: 0; }
+.tip-head-sub { display: block; color: var(--muted); font-weight: 500; margin-top: 1px; }
+.tip-line + .tip-line, .tip-kv + .tip-line, .tip-line + .tip-kv { margin-top: 4px; }
+.tip-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: baseline; }
+.tip-kv + .tip-kv { margin-top: 3px; }
+.tip-k { color: var(--muted); white-space: nowrap; }
+.tip-v { color: var(--ink); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.chart-tip { min-width: 190px; }
+.tip:not(.chart-tip) .tip-v { font-weight: 500; }
+.tip-body { display: grid; gap: 4px; }
+.tip-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tip-row .tip-k { color: var(--ink-2); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tip-row .tip-k.strong { color: var(--ink); font-weight: 600; white-space: normal; }
+.tip-row .tip-v { margin-left: 12px; white-space: nowrap; }
+.tip-sw { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.tip-sub { color: var(--muted); margin-top: -1px; }
+.tip-sub.indent { padding-left: 16px; }
+.tip-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--tip-line); }
+.tip-foot .tip-kv .tip-v { white-space: normal; }
+.tip-foot .tip-line { color: var(--muted); font-style: italic; }
+@media (prefers-reduced-motion: reduce) { .tip, .tip.on { transition: none; } }
+@media (forced-colors: active) { .tip { border: 1px solid CanvasText; } .tip-sw { forced-color-adjust: none; } }
+
+/* Phone snapshot (read-only): no Sync button */
+.snapshot #sync-btn { display: none; }
+.snapshot .sync-chip { cursor: help; }
+
+/* Light / dark switch (header) */
+#theme-btn .ico-sun { display: none; }
+#theme-btn.is-dark .ico-sun { display: block; }
+#theme-btn.is-dark .ico-moon { display: none; }
+@media (max-width: 420px) { #reload-btn { display: none; } }
+@media (hover: none) { .btn-ico:hover { background: transparent; color: var(--ink-2); } }

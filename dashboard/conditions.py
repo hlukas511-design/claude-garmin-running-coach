@@ -8,6 +8,8 @@ archive API before that) and the avalanche report that was valid that day (avala
 archive). Every past day is stored once in data/conditions/YYYY-MM-DD.json and afterwards read
 from there – no internet needed any more. Yesterday is filled in automatically in the background
 whenever the live data is fetched, so the archive grows by itself while the dashboard is used.
+The last good live data is kept in data/conditions/live.json, and garmin_sync.py calls refresh() after
+every sync – that is what the offline phone snapshot (snapshot.py) shows.
 
 Places and avalanche regions come from settings.json in the project folder (not in git – it
 reveals where you train). Template: settings.example.json.
@@ -293,6 +295,8 @@ def conditions(new: bool = False) -> dict:
             _save(avalanches["valid_for"], avalanches={**avalanches, "final": False})
     data = {"ok": True, "live": True, "weather": weather, "avalanches": avalanches,
             "fetched": datetime.now(timezone.utc).astimezone().isoformat(timespec="minutes")}
+    if weather.get("ok") or avalanches.get("ok"):  # last good live data, for the offline phone snapshot
+        _save_live(data)
     with _LOCK:
         if weather.get("ok") or avalanches.get("ok"):
             _CACHE.update(time=time.time(), data=data, state=state)
@@ -301,6 +305,72 @@ def conditions(new: bool = False) -> dict:
     if weather.get("ok"):
         threading.Thread(target=_backfill_yesterday, args=(cfg,), daemon=True).start()
     return data
+
+
+def _save_live(data: dict) -> None:
+    try:
+        STORE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = STORE_DIR / "live.tmp"
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, STORE_DIR / "live.json")
+    except OSError:
+        pass
+
+
+def _load_live() -> dict:
+    try:
+        with (STORE_DIR / "live.json").open("r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"ok": True, "live": True, "weather": {"ok": False, "error": "No forecast saved yet"},
+                "avalanches": {"ok": False, "error": "No report saved yet"}}
+
+
+def refresh() -> dict:
+    """Fetch live data now and fill in yesterday (called at the end of garmin_sync.py)."""
+    data = conditions(new=True)
+    try:
+        _past_day(_settings(), (date.today() - timedelta(days=1)).isoformat())
+    except Exception:
+        pass
+    return data
+
+
+def stored_days() -> list[str]:
+    try:
+        return sorted(p.stem for p in STORE_DIR.glob("????-??-??.json"))
+    except OSError:
+        return []
+
+
+def conditions_offline(day: str | None) -> dict:
+    """Like conditions_for, but only from data/conditions/ – no internet (phone snapshot)."""
+    live = _load_live()
+    today = date.today()
+    if not (live.get("avalanches") or {}).get("ok"):  # no live.json yet: today's stored report
+        stored_av = _load(today.isoformat()).get("avalanches") or {}
+        if stored_av.get("ok"):
+            live = {**live, "avalanches": stored_av}
+    if not day or date.fromisoformat(day) >= today:
+        return live
+    d = date.fromisoformat(day)
+    def stored(dd: date) -> dict:
+        if dd >= today:
+            return {"weather": _weather_day(live.get("weather") or {}, dd.isoformat())}
+        return _load(dd.isoformat())
+    first, second = stored(d), stored(d + timedelta(days=1))
+    w1, w2 = first.get("weather") or {}, second.get("weather") or {}
+    if w1.get("ok") or w2.get("ok"):
+        base = w1 if w1.get("ok") else w2
+        places = []
+        for i, p in enumerate(base["places"]):
+            days = [w["places"][i]["day"] for w in (w1, w2) if w.get("ok") and i < len(w["places"])]
+            places.append({"name": p["name"], "elevation": p["elevation"], "days": days})
+        weather = {"ok": True, "places": places, "source": base.get("source")}
+    else:
+        weather = {"ok": False, "error": "No weather stored for this day"}
+    avalanches = first.get("avalanches") or {"ok": False, "error": "No avalanche report stored for this day"}
+    return {"ok": True, "live": False, "date": day, "weather": weather, "avalanches": avalanches}
 
 
 def conditions_for(day: str | None) -> dict:

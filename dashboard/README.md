@@ -45,6 +45,10 @@ Local web page with recovery, plan, session analysis, week and trends. Runs only
   “Back to today”. Past days show the actual weather of that day and the avalanche report that was valid then;
   both are stored once in `data/conditions/YYYY-MM-DD.json` (git-ignored) and read from there afterwards.
   Yesterday is filled in automatically whenever the dashboard fetches the live weather.
+- **Phone snapshot:** `uv run dashboard/snapshot.py` writes a read-only copy of the dashboard with all data built in
+  to `dashboard/snapshot/` (git-ignored – it contains your data): same views, day picker and hover cards, no Sync button.
+  It needs no server and no internet; weather comes from `data/conditions/` (`live.json` is refreshed at the end of
+  every `garmin_sync.py` run). Session analyses are included for runs of the last 120 days.
 - **Week:** focus, coach note (collapsible), metrics with bars (time with planned-until-today marker, elevation,
   run km without target, quality, share easy = time in Z1 from the HR data) and a 7-day strip; dot per day = plan compliance (red ring = missed,
   empty ring = open, grey = unplanned). Click a day to see plan and activities.
@@ -83,6 +87,7 @@ status = green/yellow/orange/red – deliberately separate.
 |---|---|
 | `server.py` | local web server and API: `/api/plan`, `/api/activities`, `/api/days`, `/api/status`, `GET`/`POST /api/sync`, `/api/session?id=…`, `/api/progress`, `/api/conditions[?date=…]` |
 | `session.py` | session analysis from `data\fit\<activity_id>.zip` (library `fitparse`, installed by `uv` on start) |
+| `snapshot.py` | builds the read-only phone snapshot in `dashboard/snapshot/` |
 | `conditions.py` | weather (Open-Meteo) and avalanche report (avalanche.report) – **the only internet access**, no account, no personal data; live data at most every 30 minutes, past days once (then from `data/conditions/`) |
 | `index.html`, `app.js`, `style.css` | the page |
 | `vendor\chart.umd.min.js` | Chart.js 4.4.7 (local, MIT licence) |
