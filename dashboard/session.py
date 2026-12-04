@@ -563,7 +563,7 @@ def _comparison(base: Path, aid: str, e: dict) -> dict | None:
 
 
 _CACHE_FILE: Path | None = None
-CACHE_VERSION = 5  # increase when the analysis changes (old entries are then recalculated)
+CACHE_VERSION = 6  # increase when the analysis changes (old entries are then recalculated)
 
 
 def cache_file(path: Path) -> None:
@@ -923,8 +923,10 @@ def ride_checks(r: dict, day: dict | None, plan: dict) -> list[dict]:
 
 def ride_finding(r: dict, pr: list[dict]) -> str:
     g = r["total"]
-    h = g["time_s"] // 3600; m = (g["time_s"] % 3600) // 60
+    mins = round(g["time_s"] / 60)
+    h, m = divmod(mins, 60)
     dur = f"{h}:{m:02d} h" if h else f"{m} min"
+    # distance and climbing are left out: the tiles above show Garmin's own totals
     if r.get("interval") and r.get("intervals"):
         z = r["intervals"]
         part = f"{z['n']} × {_pace(z['time_s'])}"
@@ -939,19 +941,16 @@ def ride_finding(r: dict, pr: list[dict]) -> str:
         part = f"{dur}, NP {g.get('power_np') or g.get('power_avg')} W"
         if r.get("if") is not None:
             part += f", IF {r['if']:.2f}, TSS {r.get('tss')}"
-        if not r.get("indoor") and g.get("dist_m"):
-            part += f", {g['dist_m'] / 1000:.1f} km, {g.get('up_m') or 0} m"
         if g.get("hr_avg"):
             part += f", avg HR {g['hr_avg']}"
     else:
         part = f"{dur}"
-        if g.get("dist_m"):
-            part += f", {g['dist_m'] / 1000:.1f} km, {g.get('up_m') or 0} m gain"
         if g.get("speed_kmh"):
             part += f", {g['speed_kmh']} km/h"
         if g.get("hr_avg"):
             part += f", avg HR {g['hr_avg']}"
     warn = sorted([p for p in pr if p["st"] == "warn" and p.get("short")], key=lambda p: p["prio"])
     if not warn:
-        return part + (" – everything on target." if any(p["st"] == "ok" for p in pr) else ".")
+        ok = any(p["st"] == "ok" for p in pr)
+        return part + ((" – everything on target." if r.get("interval") else " – all checks fine.") if ok else ".")
     return part + " – " + "; ".join(p["short"] for p in warn[:2]) + (f" (+{len(warn) - 2} more)" if len(warn) > 2 else "") + "."

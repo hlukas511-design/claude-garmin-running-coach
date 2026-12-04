@@ -32,7 +32,7 @@ def _r(v, n=0):
 
 def read_fit(data: bytes, fitparse) -> dict:
     ff = fitparse.FitFile(io.BytesIO(data))
-    recs, laps, steps, sport, sub = [], [], {}, None, None
+    recs, laps, steps, sport, sub, timer, dist = [], [], {}, None, None, None, None
     for m in ff.get_messages():
         if m.name == "record":
             v = m.get_values()
@@ -56,8 +56,9 @@ def read_fit(data: bytes, fitparse) -> dict:
         elif m.name == "session" and sport is None:
             v = m.get_values()
             sport, sub = v.get("sport"), v.get("sub_sport")
+            timer, dist = v.get("total_timer_time"), v.get("total_distance")
     recs.sort(key=lambda r: r["t"])
-    return {"recs": recs, "laps": laps, "steps": steps, "sport": sport, "sub_sport": sub}
+    return {"recs": recs, "laps": laps, "steps": steps, "sport": sport, "sub_sport": sub, "timer_s": timer, "dist_m": dist}
 
 
 def is_ride(sport) -> bool:
@@ -112,15 +113,19 @@ def _climb(recs: list) -> tuple[float, float]:
     return up, down
 
 
-def _block(recs: list, phase: str, label: str, indoor: bool, target_w=None) -> dict:
+def _block(recs: list, phase: str, label: str, indoor: bool, target_w=None, timer=None, dist_fit=None) -> dict:
+    """timer / dist_fit: the watch's own timer time and distance (lap or session) – used when known, so the
+    totals match Garmin Connect; otherwise counted from the records."""
     sec = _seconds(recs)
     p = [r["p"] for r in sec if isinstance(r["p"], (int, float))]
     hr = [r["hr"] for r in sec if r["hr"]]
     cad = [r["c"] for r in sec if r["c"]]
-    time_s = len(sec)
+    time_s = round(timer) if timer and timer > 0 else len(sec)
     d0 = next((r["d"] for r in recs if r["d"] is not None), None)
     d1 = next((r["d"] for r in reversed(recs) if r["d"] is not None), None)
     dist = (d1 - d0) if d0 is not None and d1 is not None else 0
+    if dist_fit:
+        dist = dist_fit
     up, down = (0.0, 0.0) if indoor else _climb(recs)
     has_p = len(p) >= max(10, time_s * 0.5)
     return {
@@ -171,9 +176,10 @@ def analyse(fit: dict) -> dict:
         rr = [r for r in recs if st <= r["t"] <= end]
         if len(rr) < 5:
             continue
-        lap = {"recs": rr, "step": l.get("wkt_step_index"), "time": l.get("total_timer_time") or dur, "num": i + 1}
+        lap = {"recs": rr, "step": l.get("wkt_step_index"), "time": l.get("total_timer_time") or dur, "num": i + 1,
+               "dist": l.get("total_distance") or 0, "trigger": str(l.get("lap_trigger") or "manual")}
         if lap["time"] < 30 and laps and laps[-1]["step"] == lap["step"]:  # a few seconds after pressing lap twice
-            laps[-1]["recs"].extend(rr); laps[-1]["time"] += lap["time"]
+            laps[-1]["recs"].extend(rr); laps[-1]["time"] += lap["time"]; laps[-1]["dist"] += lap["dist"]
         else:
             laps.append(lap)
 
@@ -186,7 +192,9 @@ def analyse(fit: dict) -> dict:
             if s is not None:
                 last = STEP_PHASE.get(s.get("intensity"), "lap")
             phases.append(last)
-    elif has_power and len(laps) >= 4:
+    elif has_power and len(laps) >= 4 and sum(l["trigger"] in ("manual", "session_end") for l in laps) >= 0.8 * len(laps):
+        # only laps pressed by hand (Zwift and most trainer apps also mark theirs as manual) – auto-laps every
+        # 5 km or 10 min on hilly terrain differ in power without being intervals
         # interval laps = the clearly harder group: above the midpoint between the easiest and hardest lap,
         # and on average ≥ 15 % above the rest (steady rides with auto-laps stay steady)
         lap_p = []
@@ -210,22 +218,22 @@ def analyse(fit: dict) -> dict:
         groups = []
         for l, ph in zip(laps, phases):
             if groups and groups[-1][0] == ph and ph in ("warm", "cool"):
-                groups[-1][1].extend(l["recs"])
+                groups[-1][1].extend(l["recs"]); groups[-1][3] += l["time"]; groups[-1][4] += l["dist"]
             else:
-                groups.append((ph, list(l["recs"]), l["step"]))
+                groups.append([ph, list(l["recs"]), l["step"], l["time"], l["dist"]])
         n = {"int": 0, "rec": 0, "lap": 0}
-        for ph, rr, stp in groups:
+        for ph, rr, stp, tm, dm in groups:
             if ph in n:
                 n[ph] += 1
             label = {"warm": "Warm-up", "cool": "Cool-down", "int": f"Rep {n['int']}", "rec": f"Recovery {n['rec']}",
                      "lap": f"Lap {n['lap']}"}.get(ph, "Lap")
-            sections.append(_block(rr, ph, label, indoor, _target_w(steps.get(stp)) if stp is not None else None))
+            sections.append(_block(rr, ph, label, indoor, _target_w(steps.get(stp)) if stp is not None else None, tm, dm))
     else:
         # steady ride: laps if there are a few sensible ones, otherwise blocks of 10 minutes
         use_laps = 3 <= len(laps) <= 40 and all(l["time"] >= 120 for l in laps[:-1])
         if use_laps:
             for i, l in enumerate(laps, 1):
-                sections.append(_block(l["recs"], "lap", f"Lap {i}", indoor))
+                sections.append(_block(l["recs"], "lap", f"Lap {i}", indoor, None, l["time"], l["dist"]))
         else:
             start = recs[0]["t"]
             chunks: list[list] = [[]]
@@ -240,7 +248,7 @@ def analyse(fit: dict) -> dict:
                 end = f"{(i + 1) * 10} min" if i < len(chunks) - 1 else "end"
                 sections.append(_block(c, "lap", f"{i * 10}–{end}", indoor))
 
-    total = _block(recs, "total", "Total", indoor)
+    total = _block(recs, "total", "Total", indoor, None, fit.get("timer_s"), fit.get("dist_m"))
     hist = {}
     for w in power:
         b = int(w // 10) * 10

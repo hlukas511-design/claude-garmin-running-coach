@@ -477,6 +477,8 @@ figure.chart figcaption .muted { font-weight: 400; }
 
 /* ------------------------------------------------------------ Activities */
 .table-wrap { overflow-x: auto; }
+/* grid children may shrink below their content, so wide tables scroll inside the card instead of widening it (phones) */
+.completed > *, .act-block { min-width: 0; }
 .table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
 .table th, .table td { padding: 10px var(--r2); text-align: right; white-space: nowrap; }
 .table th.l, .table td.l { text-align: left; }
@@ -885,12 +887,14 @@ figure.chart figcaption .muted { font-weight: 400; }
 @media (hover: none) { .ci-scale button:not(.on):hover { background: var(--surface-2); color: var(--ink-2); } }
 .checkin-card h2.card-title { margin-bottom: 0; }
 
-/* ------------------------------------------------------------ Ride analysis: power zones (Coggan Z1–Z7) */
-.pz-1 { background: color-mix(in srgb, var(--c-easy) 55%, var(--surface-3)); }
-.pz-2 { background: var(--c-easy); }
-.pz-3 { background: var(--good); }
-.pz-4 { background: var(--c-moderate); }
-.pz-5 { background: var(--c-hard); }
-.pz-6 { background: color-mix(in srgb, var(--c-hard) 70%, #000); }
-.pz-7 { background: color-mix(in srgb, var(--c-bike) 80%, #000); }
+/* ------------------------------------------------------------ Ride analysis: power zones (Coggan Z1–Z7)
+   same colour scale as the HR zones (Z1 blue … Z5 dark red), Z6/Z7 darker still */
+.pz-1 { background: var(--c-easy); }
+.pz-2 { background: var(--c-moderate); }
+.pz-3 { background: color-mix(in srgb, var(--c-hard) 55%, var(--surface)); }
+.pz-4 { background: var(--c-hard); }
+.pz-5 { background: color-mix(in srgb, var(--c-hard) 70%, #000); }
+.pz-6 { background: color-mix(in srgb, var(--c-hard) 48%, #000); }
+.pz-7 { background: color-mix(in srgb, var(--c-hard) 30%, #000); }
 .zs.pz { margin: 4px 0 12px; }
+.zs-lab { font-weight: 650; color: var(--ink); min-width: 42px; }

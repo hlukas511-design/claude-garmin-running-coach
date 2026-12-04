@@ -175,7 +175,7 @@ function zoneStrip(a, D, { large = false } = {}) {
   const tipText = zm.min.map((m, i) => `${D.zones[i][0]} · ${D.zones[i][1][0]}–${D.zones[i][1][1]} bpm\t${fHours(m)} · ${nf((m / tot) * 100)} %`).join("\n");
   return `<div class="zs${large ? " large" : ""}" data-tip-head="Time in zone" title="${esc(tipText)}" role="img" aria-label="Time in zone: ${esc(title)}">
     <span class="zs-track">${parts.map((t) => `<i class="zs-${t.i + 1}" style="flex-grow:${t.m.toFixed(2)}"></i>`).join("")}</span>
-    ${large ? `<span class="zs-text">${parts.map((t) => `<span><b class="zs-p zs-${t.i + 1}"></b>${esc(D.zones[t.i][0])} ${fHours(t.m)}</span>`).join("")}</span>` : ""}
+    ${large ? `<span class="zs-text">${isBike(a.type) ? `<span class="zs-lab">HR</span>` : ""}${parts.map((t) => `<span><b class="zs-p zs-${t.i + 1}"></b>${esc(D.zones[t.i][0])} ${fHours(t.m)}</span>`).join("")}</span>` : ""}
   </div>`;
 }
 const sportBadge = (text) => `<span class="sport">${esc(text)}</span>`;
@@ -698,13 +698,14 @@ function figure(label, value, title) {
 function actBlock(a, day, D) {
   const run = isRun(a.type);
   const z = [figure("Duration", esc(a.duration || fHours(a.duration_min)))];
-  if (isNum(a.distance_km) && a.distance_km > 0) z.push(figure("km", nf(a.distance_km, 2)));
-  if (isNum(a.elevation_gain) && a.elevation_gain > 0) {
+  const virtual = /virtual_ride|indoor_cycling/i.test(a.type || "");  // Zwift / trainer: km and climbing are simulated
+  if (!virtual && isNum(a.distance_km) && a.distance_km > 0) z.push(figure("km", nf(a.distance_km, 2)));
+  if (!virtual && isNum(a.elevation_gain) && a.elevation_gain > 0) {
     const vam = isOnFoot(a.type) && a.elevation_gain >= 200 && isNum(a.duration_min) && a.duration_min > 0 ? `${nf(a.elevation_gain / (a.duration_min / 60))} m of climbing per hour of total time (not VAM)` : "";
     z.push(figure("m gain", nf(a.elevation_gain), vam));
   }
   if (run && a.pace_min_km) z.push(figure("Pace", `${esc(a.pace_min_km)}<small>/km</small>`));
-  else if (!run && isNum(a.kmh)) z.push(figure("km/h", nf(a.kmh, 1)));
+  else if (!run && !virtual && isNum(a.kmh)) z.push(figure("km/h", nf(a.kmh, 1)));
   if (isNum(a.hr_avg)) {
     z.push(figure("Avg / max HR", `${nf(a.hr_avg)}<small> / ${nf(a.hr_max)}</small>`, actCatInfo(a, D.zones).reason || ""));
   }
@@ -943,7 +944,7 @@ function rideHtml(r, D) {
     const tip = pz.map((x) => `${x.z} ${x.name} · ${x.lo}${x.hi ? `–${x.hi}` : "+"} W\t${fHours(x.s / 60)} · ${nf((x.s / tot) * 100)} %`).join("\n");
     zones = `<div class="zs large pz" data-tip-head="Time in power zones (FTP ${nf(ftp)} W)" title="${esc(tip)}" role="img" aria-label="Time in power zones">
       <span class="zs-track">${parts.map((x) => `<i class="pz-${x.i + 1}" style="flex-grow:${x.s}"></i>`).join("")}</span>
-      <span class="zs-text">${parts.map((x) => `<span><b class="zs-p pz-${x.i + 1}"></b>${esc(x.z)} ${fHours(x.s / 60)}</span>`).join("")}</span></div>`;
+      <span class="zs-text"><span class="zs-lab">Power</span>${parts.map((x) => `<span><b class="zs-p pz-${x.i + 1}"></b>${esc(x.z)} ${fHours(x.s / 60)}</span>`).join("")}</span></div>`;
   }
 
   let reps = "";
@@ -951,7 +952,7 @@ function rideHtml(r, D) {
   if (iv && ints.length >= 2 && ints.some((a) => isNum(a.power_avg))) {
     const target = (ints.find((a) => Array.isArray(a.target_w)) || {}).target_w || null;
     const vals = ints.map((a) => a.power_avg).filter(isNum);
-    const lo = Math.min(...vals, target ? target[0] : Infinity) * 0.85, hi = Math.max(...vals, target ? target[1] : -Infinity) * 1.04;
+    const lo = 0, hi = Math.max(...vals, target ? target[1] : -Infinity) * 1.04;
     const pos = (v) => Math.max(0, Math.min(100, ((v - lo) / (hi - lo || 1)) * 100));
     reps = `<div class="repeat-list" role="table" aria-label="Power per rep">
       <div class="repeat repeat-head"><span></span><span>Power per rep${target ? ` <span class="band-leg"></span> Plan ${nf(target[0])}–${nf(target[1])} W` : ""}</span><span>W</span><span>% FTP</span><span>HR</span></div>
@@ -981,7 +982,7 @@ function rideHtml(r, D) {
   if (pr.length) expand.push(`<details class="more"><summary>Checks${r.rated ? ` · ${r.met} of ${r.rated} met` : ""}</summary>
       <ul class="checks">${pr.map((p) => `<li class="p-${esc(p.st)}"><i aria-hidden="true">${p.st === "ok" ? "✓" : p.st === "warn" ? "!" : "·"}</i>${esc(p.t)}</li>`).join("")}</ul></details>`);
   expand.push(`<details class="more"><summary>${iv ? "All segments" : "Segments"} (${(r.sections || []).length})</summary>${table}
-    <p class="footnote">${r.has_power ? "NP = normalised power, IF = NP / FTP, TSS = training stress (100 = one hour at FTP), VI = NP / average power (1.00 = perfectly steady). Decoupling = how much HR rose against power from the first to the second half of a steady ride (below 5 % = good aerobic durability)." : "No power data in this ride – analysis by HR, speed and climbing."}${r.indoor ? " Indoor: the segment table leaves out the virtual speed and distance." : ""}</p></details>`);
+    <p class="footnote">${r.has_power ? "NP = normalised power, IF = NP / FTP, TSS = training stress (100 = one hour at FTP), VI = NP / average power (1.00 = perfectly steady). Decoupling = how much HR rose against power from the first to the second half of a steady ride (below 5 % = good aerobic durability)." : "No power data in this ride – analysis by HR, speed and climbing."}${r.indoor ? " Indoor: virtual speed, distance and climbing are left out." : ""}</p></details>`);
   return `<div class="finding st-${st}"><span class="finding-icon" aria-hidden="true">${icon}</span><p>${esc(r.finding || "")}</p></div>
     ${tiles.length ? `<div class="figures ride-figures">${tiles.join("")}</div>` : ""}
     ${zones}${reps}
@@ -1022,7 +1023,7 @@ function renderProgressRide(r, D) {
   draw("c-prog-ride", {
     type: "line",
     data: { labels: b20.map((x) => fTM(parseDate(x.date))), datasets: [
-      { label: "Best 20 min", data: b20.map((x) => x.best["1200"]), borderColor: css("--c-bike"), backgroundColor: css("--c-bike"), borderWidth: 2, tension: 0.2,
+      { label: "Best 20 min", data: b20.map((x) => x.best["1200"]), borderColor: css("--c-bike"), backgroundColor: css("--c-bike"), borderWidth: 2, tension: 0,
         pointRadius: b20.map((x) => (x.test ? 6 : 3)), pointStyle: b20.map((x) => (x.test ? "star" : "circle")) },
       ...(ftp.w ? [{ label: "FTP", data: b20.map(() => ftp.w), borderColor: css("--ink-2"), borderDash: [4, 3], borderWidth: 1.5, pointRadius: 0 }] : []),
     ] },
