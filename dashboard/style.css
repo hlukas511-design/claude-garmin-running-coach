@@ -884,3 +884,13 @@ figure.chart figcaption .muted { font-weight: 400; }
 @media (max-width: 760px) { .ci-scale button { height: 38px; font-size: 13px; } .ci-grid { gap: 14px; } }
 @media (hover: none) { .ci-scale button:not(.on):hover { background: var(--surface-2); color: var(--ink-2); } }
 .checkin-card h2.card-title { margin-bottom: 0; }
+
+/* ------------------------------------------------------------ Ride analysis: power zones (Coggan Z1–Z7) */
+.pz-1 { background: color-mix(in srgb, var(--c-easy) 55%, var(--surface-3)); }
+.pz-2 { background: var(--c-easy); }
+.pz-3 { background: var(--good); }
+.pz-4 { background: var(--c-moderate); }
+.pz-5 { background: var(--c-hard); }
+.pz-6 { background: color-mix(in srgb, var(--c-hard) 70%, #000); }
+.pz-7 { background: color-mix(in srgb, var(--c-bike) 80%, #000); }
+.zs.pz { margin: 4px 0 12px; }

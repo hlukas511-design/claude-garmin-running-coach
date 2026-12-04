@@ -23,6 +23,10 @@ from datetime import timedelta
 from pathlib import Path
 
 try:
+    import ride  # ride analysis (power, NP, intervals) – next to this file
+except Exception:  # pragma: no cover
+    ride = None
+try:
     import fitparse  # via the script dependency in server.py (uv)
     IMPORT_ERROR = None
 except Exception as e:  # pragma: no cover
@@ -559,7 +563,7 @@ def _comparison(base: Path, aid: str, e: dict) -> dict | None:
 
 
 _CACHE_FILE: Path | None = None
-CACHE_VERSION = 4  # increase when the analysis changes (old entries are then recalculated)
+CACHE_VERSION = 5  # increase when the analysis changes (old entries are then recalculated)
 
 
 def cache_file(path: Path) -> None:
@@ -590,6 +594,28 @@ def _save_cache() -> None:
         pass
 
 
+_TYPES: dict = {"mtime": None, "map": {}}
+BIKE = re.compile(r"cycl|ride|biking|bike", re.I)
+
+
+def _activity_type(base: Path, aid: str) -> str:
+    f = base / "data" / "activities_summary.csv"
+    try:
+        m = f.stat().st_mtime
+        if _TYPES["mtime"] != m:
+            with f.open(encoding="utf-8-sig", newline="") as fh:
+                _TYPES.update(mtime=m, map={z.get("activity_id"): z.get("type") or "" for z in csv.DictReader(fh)})
+    except OSError:
+        pass
+    return _TYPES["map"].get(aid, "")
+
+
+def _analyse_any(base: Path, aid: str, path: Path) -> dict:
+    if ride is not None and BIKE.search(_activity_type(base, aid)):
+        return ride.analyse(ride.read_fit(_fit_bytes(path), fitparse))
+    return analyse(path)
+
+
 def _analysis_cached(base: Path, aid: str, save: bool = True) -> dict | None:
     path = fit_path(base, aid)
     if not path:
@@ -600,7 +626,7 @@ def _analysis_cached(base: Path, aid: str, save: bool = True) -> dict | None:
     if hits and hits[0] == mtime:
         return hits[1]
     try:
-        e = analyse(path)
+        e = _analyse_any(base, aid, path)
     except Exception as ex:
         e = {"ok": False, "error": f"FIT file cannot be analysed: {ex}"}
     with _LOCK:
@@ -616,7 +642,7 @@ PROGRESS_DAYS = 240
 _PRECOMPUTE = {"running": False}
 
 
-def _runs(base: Path, days: int) -> list[dict]:
+def _runs(base: Path, days: int, pattern: str = r"run") -> list[dict]:
     from datetime import date
     try:
         with (base / "data" / "activities_summary.csv").open(encoding="utf-8-sig", newline="") as f:
@@ -624,8 +650,12 @@ def _runs(base: Path, days: int) -> list[dict]:
     except OSError:
         return []
     limit = (date.today() - timedelta(days=days)).isoformat()
-    return [z for z in rows if z.get("activity_id") and re.search(r"run", z.get("type") or "", re.I)
+    return [z for z in rows if z.get("activity_id") and re.search(pattern, z.get("type") or "", re.I)
             and (z.get("date") or "") >= limit]
+
+
+def _rides(base: Path, days: int) -> list[dict]:
+    return _runs(base, days, r"cycl|ride|biking|bike")
 
 
 def precompute(base: Path, days: int = PROGRESS_DAYS) -> None:
@@ -637,7 +667,7 @@ def precompute(base: Path, days: int = PROGRESS_DAYS) -> None:
         _PRECOMPUTE["running"] = True
     try:
         new = 0
-        for z in sorted(_runs(base, days), key=lambda z: z["date"], reverse=True):
+        for z in sorted(_runs(base, days) + _rides(base, days), key=lambda z: z["date"], reverse=True):
             path = fit_path(base, z["activity_id"])
             if not path:
                 continue
@@ -691,10 +721,31 @@ def progress(base: Path, days: int = PROGRESS_DAYS) -> dict:
             "hr_end": (iz.get("hr_end") or {}).get("mean"), "change_pct": iz.get("output_change_pct"),
             "test": bool(re.search(r"\btest", name + " " + title.get(z["date"][:10], ""), re.I)),
         })
+    rides, rides_all = [], _rides(base, days)
+    for z in rides_all:
+        aid = z["activity_id"]
+        path = fit_path(base, aid)
+        if not path:
+            continue
+        with _LOCK:
+            t = _CACHE.get(aid)
+        if not t or t[0] != path.stat().st_mtime:
+            pending += 1
+            continue
+        e = t[1]
+        if not e or not e.get("ok") or e.get("kind") != "ride" or not e.get("has_power"):
+            continue
+        name = z.get("name") or ""
+        g = e.get("total") or {}
+        rides.append({"id": aid, "date": z["date"], "name": name, "indoor": e.get("indoor"), "time_s": g.get("time_s"),
+                      "power_np": g.get("power_np"), "power_avg": g.get("power_avg"), "best": e.get("best") or {},
+                      "test": bool(re.search(r"\btest|ramp", name + " " + title.get(z["date"][:10], ""), re.I))})
     if pending:
         threading.Thread(target=precompute, args=(base, days), daemon=True).start()
     sessions.sort(key=lambda x: x["date"])
-    return {"ok": True, "sessions": sessions, "open": pending, "total": len(runs), "days": days}
+    rides.sort(key=lambda x: x["date"])
+    return {"ok": True, "sessions": sessions, "rides": rides, "ftp": ftp_info(base, plan), "open": pending,
+            "total": len(runs) + len(rides_all), "days": days}
 
 
 def evaluation(base: Path, aid: str) -> dict:
@@ -708,6 +759,8 @@ def evaluation(base: Path, aid: str) -> dict:
     plan = _plan(base)
     date_str = (e.get("start") or "")[:10]
     day = next((t for t in plan.get("days") or [] if t.get("date") == date_str), None)
+    if e.get("kind") == "ride":
+        return ride_evaluation(base, e, plan, day)
     result = dict(e)
     pr = checks(e, plan, day)
     result["checks"] = sorted(pr, key=lambda p: ({"warn": 0, "info": 2, "ok": 1}[p["st"]], p["prio"]))
@@ -718,3 +771,187 @@ def evaluation(base: Path, aid: str) -> dict:
     result["comparison"] = _comparison(base, aid, e)
     result["gap_method"] = "Minetti (2002), grade per ~20 m"
     return result
+
+
+# ---------------------------------------------------------------- Rides: FTP-dependent values, checks, finding
+
+POWER_ZONES = [("Z1", "Recovery", 0, 0.55), ("Z2", "Endurance", 0.55, 0.75), ("Z3", "Tempo", 0.75, 0.90),
+               ("Z4", "Threshold", 0.90, 1.05), ("Z5", "VO2max", 1.05, 1.20), ("Z6", "Anaerobic", 1.20, 1.50),
+               ("Z7", "Neuromuscular", 1.50, 99)]
+
+
+def ftp_info(base: Path, plan: dict) -> dict:
+    """FTP from the plan (athlete.ftp_w), otherwise 95 % of the best 20-min power of the last 90 days."""
+    from datetime import date
+    a = plan.get("athlete") or {}
+    if isinstance(a.get("ftp_w"), (int, float)) and a["ftp_w"] > 0:
+        return {"w": int(a["ftp_w"]), "source": "plan", "date": a.get("ftp_date")}
+    limit = (date.today() - timedelta(days=90)).isoformat()
+    best = None
+    for z in _rides(base, 90):
+        with _LOCK:
+            t = _CACHE.get(z["activity_id"])
+        b = ((t or (0, {}))[1] or {}).get("best") or {}
+        v = b.get("1200")
+        if isinstance(v, (int, float)) and (best is None or v > best[0]) and (z.get("date") or "") >= limit:
+            best = (v, z.get("date"))
+    if best:
+        return {"w": int(round(best[0] * 0.95)), "source": "estimate", "date": (best[1] or "")[:10]}
+    return {"w": None, "source": None}
+
+
+def _weight(base: Path) -> float | None:
+    try:
+        with (base / "data" / "days_summary.csv").open(encoding="utf-8-sig", newline="") as f:
+            rows = [z for z in csv.DictReader(f) if z.get("weight_kg")]
+        return float(rows[-1]["weight_kg"]) if rows else None
+    except (OSError, ValueError):
+        return None
+
+
+def _power_target(day: dict | None, ftp: int | None):
+    """Plan target for the reps: targets.power "250–270 W" or "95–105 % FTP"."""
+    t = ((day or {}).get("targets") or {})
+    text = str(t.get("power") or "") if isinstance(t, dict) else ""
+    rng = _number_range(text)
+    if not rng:
+        return None
+    if "%" in text and ftp:
+        return [round(rng[0] * ftp / 100), round(rng[1] * ftp / 100)]
+    return rng if "w" in text.lower() or rng[0] > 60 else None
+
+
+def ride_evaluation(base: Path, e: dict, plan: dict, day: dict | None) -> dict:
+    r = json.loads(json.dumps(e))  # copy (the cache must stay FTP-free)
+    ftp = ftp_info(base, plan)
+    w = ftp.get("w")
+    kg = _weight(base)
+    g = r["total"]
+    r["ftp"] = ftp
+    r["weight_kg"] = kg
+    if r.get("has_power") and w:
+        np_ = g.get("power_np") or g.get("power_avg")
+        if np_:
+            r["if"] = round(np_ / w, 2)
+            r["tss"] = int(round(g["time_s"] * np_ * (np_ / w) / (w * 3600) * 100))
+        hist = {int(k): v for k, v in (r.get("power_hist") or {}).items()}
+        tot = sum(hist.values()) or 1
+        r["power_zones"] = [{"z": z, "name": n, "lo": round(lo * w), "hi": None if hi > 9 else round(hi * w) - 1,
+                             "s": sum(v for b, v in hist.items() if lo * w <= b + 5 < hi * w)} for z, n, lo, hi in POWER_ZONES]
+        for s in r["sections"] + [g]:
+            if s.get("power_avg"):
+                s["pct_ftp"] = round(s["power_avg"] / w * 100)
+            t = s.get("target_w")
+            if isinstance(t, dict) and t.get("pct"):
+                s["target_w"] = [round(t["pct"][0] * w / 100), round(t["pct"][1] * w / 100)]
+    else:
+        for s in r["sections"]:
+            if isinstance(s.get("target_w"), dict):
+                s["target_w"] = None
+    if r.get("has_power") and kg:
+        r["w_per_kg"] = round((g.get("power_avg") or 0) / kg, 2)
+        if w:
+            r["ftp_w_per_kg"] = round(w / kg, 2)
+    r.pop("power_hist", None)
+    pr = ride_checks(r, day, plan)
+    r["checks"] = sorted(pr, key=lambda p: ({"warn": 0, "info": 2, "ok": 1}[p["st"]], p["prio"]))
+    r["hints"] = r["checks"]
+    r["met"] = sum(1 for p in pr if p["st"] == "ok")
+    r["rated"] = sum(1 for p in pr if p["st"] in ("ok", "warn"))
+    r["finding"] = ride_finding(r, pr)
+    r["comparison"] = None
+    return r
+
+
+def ride_checks(r: dict, day: dict | None, plan: dict) -> list[dict]:
+    h: list[dict] = []
+    add = lambda id_, st, t, short=None, prio=5: h.append({"id": id_, "st": st, "t": t, "short": short, "prio": prio})
+    w = (r.get("ftp") or {}).get("w")
+    g = r["total"]
+    if r.get("interval"):
+        ints = [s for s in r["sections"] if s["phase"] == "int"]
+        z = r.get("intervals") or {}
+        target = next((s["target_w"] for s in ints if isinstance(s.get("target_w"), list)), None) or _power_target(day, w)
+        pw = z.get("power")
+        if target and pw:
+            if pw["max"] > target[1] * 1.03:
+                add("power_target", "warn", f"Rep power {pw['min']}–{pw['max']} W, partly above the target {target[0]}–{target[1]} W", "reps above the power target", 2)
+            elif pw["min"] < target[0] * 0.97:
+                add("power_target", "info", f"Rep power {pw['min']}–{pw['max']} W, partly below the target {target[0]}–{target[1]} W", None, 5)
+            else:
+                add("power_target", "ok", f"Rep power {pw['min']}–{pw['max']} W within the target {target[0]}–{target[1]} W")
+        fade = z.get("fade_pct")
+        if fade is not None:
+            if fade < -5:
+                add("fade", "warn", f"Power faded: second half {fade:+.1f} % vs. the first", f"power {fade:+.1f} % in the 2nd half", 3)
+            else:
+                add("fade", "ok", f"Even: second half {fade:+.1f} % vs. the first, variation ±{z.get('cv_pct') or 0} %")
+        for s in r["sections"]:
+            if s["phase"] in ("warm", "cool") and s.get("power_avg") and w and s["power_avg"] > 0.75 * w:
+                add(f"{s['phase']}_power", "warn", f"{s['label']} too hard: {s['power_avg']} W ({round(s['power_avg'] / w * 100)} % FTP)", f"{s['label'].lower()} too hard", 6)
+    else:
+        m = re.search(r"(?:under|below|<)\s*(\d{2,3})", str((day or {}).get("target_hr") or ""), re.I)
+        limit = int(m.group(1)) if m else None
+        hist = {int(k): v for k, v in (r.get("hr_hist") or {}).items()}
+        tot = sum(hist.values())
+        if limit and tot:
+            above = sum(v for b, v in hist.items() if b >= limit) / tot * 100
+            if above > 10:
+                add("hr_share", "warn", f"{above:.0f} % of the time at HR {limit} or higher (target under {limit})", f"{above:.0f} % above HR {limit}", 2)
+            else:
+                add("hr_share", "ok", f"Only {above:.0f} % of the time at HR {limit} or higher")
+        easy = str((day or {}).get("intensity") or "").lower().startswith("easy") or (day or {}).get("type") in ("easy_ride", "long_ride")
+        if easy and r.get("if") is not None:
+            if r["if"] > 0.78:
+                add("if_easy", "warn", f"IF {r['if']:.2f} – harder than an easy ride (target below ~0.75)", f"IF {r['if']:.2f} on an easy day", 1)
+            else:
+                add("if_easy", "ok", f"IF {r['if']:.2f} – easy as planned")
+        d = r.get("decoupling_pct")
+        if d is not None:
+            if d > 10:
+                add("decoupling", "warn", f"Aerobic decoupling {d:.1f} % – HR rose clearly against power in the second half (fatigue, heat, too little fuel)", f"decoupling {d:.1f} %", 4)
+            elif d > 5:
+                add("decoupling", "info", f"Aerobic decoupling {d:.1f} % (below 5 % = good aerobic durability)", None, 6)
+            else:
+                add("decoupling", "ok", f"Aerobic decoupling {d:.1f} % – steady (below 5 %)")
+    if g.get("cadence") and r.get("has_power"):
+        add("cadence", "info", f"Average cadence {g['cadence']} rpm", None, 9)
+    if not w and r.get("has_power"):
+        add("ftp", "info", "No FTP yet – add athlete.ftp_w to the plan or ride a 20-min test (estimate from the best 20 min)", None, 8)
+    return h
+
+
+def ride_finding(r: dict, pr: list[dict]) -> str:
+    g = r["total"]
+    h = g["time_s"] // 3600; m = (g["time_s"] % 3600) // 60
+    dur = f"{h}:{m:02d} h" if h else f"{m} min"
+    if r.get("interval") and r.get("intervals"):
+        z = r["intervals"]
+        part = f"{z['n']} × {_pace(z['time_s'])}"
+        if z.get("power"):
+            part += f", {z['power']['mean']} W avg"
+            w = (r.get("ftp") or {}).get("w")
+            if w:
+                part += f" ({round(z['power']['mean'] / w * 100)} % FTP)"
+        if z.get("hr_avg"):
+            part += f", avg HR {z['hr_avg']['mean']}"
+    elif r.get("has_power"):
+        part = f"{dur}, NP {g.get('power_np') or g.get('power_avg')} W"
+        if r.get("if") is not None:
+            part += f", IF {r['if']:.2f}, TSS {r.get('tss')}"
+        if not r.get("indoor") and g.get("dist_m"):
+            part += f", {g['dist_m'] / 1000:.1f} km, {g.get('up_m') or 0} m"
+        if g.get("hr_avg"):
+            part += f", avg HR {g['hr_avg']}"
+    else:
+        part = f"{dur}"
+        if g.get("dist_m"):
+            part += f", {g['dist_m'] / 1000:.1f} km, {g.get('up_m') or 0} m gain"
+        if g.get("speed_kmh"):
+            part += f", {g['speed_kmh']} km/h"
+        if g.get("hr_avg"):
+            part += f", avg HR {g['hr_avg']}"
+    warn = sorted([p for p in pr if p["st"] == "warn" and p.get("short")], key=lambda p: p["prio"])
+    if not warn:
+        return part + (" – everything on target." if any(p["st"] == "ok" for p in pr) else ".")
+    return part + " – " + "; ".join(p["short"] for p in warn[:2]) + (f" (+{len(warn) - 2} more)" if len(warn) > 2 else "") + "."

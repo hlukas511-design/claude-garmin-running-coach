@@ -34,7 +34,7 @@ try:
 except Exception:  # without fitparse: snapshot without session analyses
     session = None
 
-RUN = re.compile(r"run", re.I)
+RUN = re.compile(r"run|cycl|ride|biking|bike", re.I)  # runs and rides get their analysis
 
 
 def build(out: Path, session_days: int) -> dict:

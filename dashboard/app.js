@@ -709,7 +709,7 @@ function actBlock(a, day, D) {
     z.push(figure("Avg / max HR", `${nf(a.hr_avg)}<small> / ${nf(a.hr_max)}</small>`, actCatInfo(a, D.zones).reason || ""));
   }
   if (isNum(a.training_load)) z.push(figure("Load", nf(a.training_load), isNum(a.te_aerobic) ? `Training effect aerobic ${nf(a.te_aerobic, 1)} / anaerobic ${nf(a.te_anaerobic, 1)}` : ""));
-  const ratable = run && /^\d+$/.test(String(a.activity_id || ""));
+  const ratable = (run || isBike(a.type)) && /^\d+$/.test(String(a.activity_id || ""));
   let bottom = "";
   if (ratable) bottom = `<div class="evaluation" data-act="${esc(a.activity_id)}">${evaluationContent(String(a.activity_id), D)}</div>`;
   else if (day && day.type !== "rest" && (!TYPE_MATCHES[day.type] || TYPE_MATCHES[day.type](a.type || ""))) {
@@ -869,6 +869,7 @@ function sectionTable(r, D) {
 
 function evaluationHtml(r, D) {
   if (!r || !r.ok) return `<p class="loading-text">Analysis not available${r && r.error ? ` – ${esc(r.error)}` : ""}.</p>`;
+  if (r.kind === "ride") return rideHtml(r, D);
   const pr = r.checks || r.hints || [];
   const nWarn = pr.filter((p) => p.st === "warn").length;
   const st = !r.rated ? "neutral" : nWarn === 0 ? "good" : nWarn <= 2 ? "warn" : "strong";
@@ -915,6 +916,121 @@ function evaluationHtml(r, D) {
     ${iv ? repBars(r, D) : ""}
     <p class="secondary">${secondary.join('<span class="sep">·</span>')}</p>
     <div class="expand">${expand.join("")}</div>`;
+}
+
+/* ------------------------------------------------------------ Ride analysis (dashboard/ride.py + session.ride_evaluation) */
+function rideHtml(r, D) {
+  const pr = r.checks || [];
+  const nWarn = pr.filter((p) => p.st === "warn").length;
+  const st = !r.rated ? "neutral" : nWarn === 0 ? "good" : nWarn <= 2 ? "warn" : "strong";
+  const icon = { good: "✓", warn: "!", strong: "!", neutral: "i" }[st];
+  const g = r.total || {}, z = r.intervals, iv = !!r.interval, ftp = (r.ftp || {}).w;
+  const tiles = [];
+  if (r.has_power) {
+    tiles.push(figure("Avg power", `${nf(g.power_avg)}<small> W</small>`));
+    if (isNum(g.power_np)) tiles.push(figure("NP", `${nf(g.power_np)}<small> W</small>`, "Normalised power: what the ride cost physiologically – weights hard efforts more than the plain average"));
+    if (isNum(r.if)) tiles.push(figure("IF", nf(r.if, 2), `Intensity factor = NP / FTP (${nf(ftp)} W). ~0.65 easy · 0.75 endurance · 0.85–0.95 tempo/sweet spot · 1.0 one hour all-out`));
+    if (isNum(r.tss)) tiles.push(figure("TSS", nf(r.tss), "Training stress score: duration × intensity² – 100 = one hour at FTP"));
+    if (isNum(r.w_per_kg)) tiles.push(figure("W/kg", nf(r.w_per_kg, 2), `Avg power per kg (${nf(r.weight_kg, 1)} kg from Garmin)`));
+    if (isNum(g.cadence)) tiles.push(figure("Cadence", `${nf(g.cadence)}<small> rpm</small>`));
+  }
+
+  let zones = "";
+  const pz = r.power_zones || [];
+  const tot = sum(pz, (x) => x.s);
+  if (tot > 0) {
+    const parts = pz.map((x, i) => ({ ...x, i })).filter((x) => x.s >= 30);
+    const tip = pz.map((x) => `${x.z} ${x.name} · ${x.lo}${x.hi ? `–${x.hi}` : "+"} W\t${fHours(x.s / 60)} · ${nf((x.s / tot) * 100)} %`).join("\n");
+    zones = `<div class="zs large pz" data-tip-head="Time in power zones (FTP ${nf(ftp)} W)" title="${esc(tip)}" role="img" aria-label="Time in power zones">
+      <span class="zs-track">${parts.map((x) => `<i class="pz-${x.i + 1}" style="flex-grow:${x.s}"></i>`).join("")}</span>
+      <span class="zs-text">${parts.map((x) => `<span><b class="zs-p pz-${x.i + 1}"></b>${esc(x.z)} ${fHours(x.s / 60)}</span>`).join("")}</span></div>`;
+  }
+
+  let reps = "";
+  const ints = (r.sections || []).filter((a) => a.phase === "int");
+  if (iv && ints.length >= 2 && ints.some((a) => isNum(a.power_avg))) {
+    const target = (ints.find((a) => Array.isArray(a.target_w)) || {}).target_w || null;
+    const vals = ints.map((a) => a.power_avg).filter(isNum);
+    const lo = Math.min(...vals, target ? target[0] : Infinity) * 0.85, hi = Math.max(...vals, target ? target[1] : -Infinity) * 1.04;
+    const pos = (v) => Math.max(0, Math.min(100, ((v - lo) / (hi - lo || 1)) * 100));
+    reps = `<div class="repeat-list" role="table" aria-label="Power per rep">
+      <div class="repeat repeat-head"><span></span><span>Power per rep${target ? ` <span class="band-leg"></span> Plan ${nf(target[0])}–${nf(target[1])} W` : ""}</span><span>W</span><span>% FTP</span><span>HR</span></div>
+      ${ints.map((a, i) => `<div class="repeat" data-tip-head="Rep ${i + 1} · ${fDurationS(a.time_s)}" title="Power avg / NP\t${nf(a.power_avg)} / ${nf(a.power_np)} W\nHR avg / end\t${nf(a.hr_avg)} / ${nf(a.hr_end)}\nCadence\t${nf(a.cadence)} rpm">
+        <span class="repeat-n">${i + 1}</span>
+        <span class="repeat-track">${target ? `<i class="band" style="left:${pos(target[0])}%;width:${pos(target[1]) - pos(target[0])}%"></i>` : ""}<b style="width:${isNum(a.power_avg) ? pos(a.power_avg) : 0}%"></b></span>
+        <span class="repeat-value">${nf(a.power_avg)}</span><span class="repeat-gap">${isNum(a.pct_ftp) ? `${a.pct_ftp} %` : "–"}</span><span class="repeat-hr">${nf(a.hr_avg)}</span></div>`).join("")}
+    </div>`;
+  }
+
+  const secondary = [];
+  if (isNum(r.kj)) secondary.push(`<b>${nf(r.kj)}</b> kJ`);
+  if (isNum(g.power_np) && isNum(g.power_avg) && g.power_avg > 0) secondary.push(`VI <b>${nf(g.power_np / g.power_avg, 2)}</b>`);
+  if (isNum(r.decoupling_pct)) secondary.push(`Decoupling <b>${nf(r.decoupling_pct, 1)} %</b>`);
+  if (iv && z && isNum(z.fade_pct)) secondary.push(`2nd half <b>${z.fade_pct > 0 ? "+" : ""}${nf(z.fade_pct, 1)} %</b>`);
+  if (ftp && r.has_power) secondary.push(`FTP <b>${nf(ftp)} W</b> <span class="muted">(${r.ftp.source === "plan" ? "plan" : `estimate: 95 % of the best 20 min since ${esc(fTM(parseDate(r.ftp.date)))}`})</span>`);
+  secondary.push(r.indoor ? "indoor" : "outdoor");
+
+  const cols = r.has_power;
+  const rows = (r.sections || []).map((a) => `<tr class="ph-${esc(a.phase)}"><td class="l">${esc(a.label)}</td><td>${fDurationS(a.time_s)}</td>
+      ${r.indoor ? "" : `<td>${isNum(a.dist_m) ? nf(a.dist_m / 1000, 1) : "–"}</td><td>${nf(a.up_m)}</td><td>${isNum(a.speed_kmh) ? nf(a.speed_kmh, 1) : "–"}</td>`}
+      ${cols ? `<td>${nf(a.power_avg)}</td><td>${nf(a.power_np)}</td><td>${isNum(a.pct_ftp) ? `${a.pct_ftp} %` : "–"}</td>` : ""}
+      <td>${nf(a.hr_avg)} <span class="muted">/ ${nf(a.hr_max)}</span></td><td>${nf(a.cadence)}</td></tr>`).join("");
+  const table = `<div class="table-wrap"><table class="table mini"><thead><tr><th class="l">Segment</th><th>Time</th>
+      ${r.indoor ? "" : `<th>km</th><th>m ↑</th><th>km/h</th>`}${cols ? `<th>Avg W</th><th title="Normalised power (segments ≥ 5 min)">NP</th><th>% FTP</th>` : ""}<th>Avg / max HR</th><th>rpm</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const expand = [];
+  if (pr.length) expand.push(`<details class="more"><summary>Checks${r.rated ? ` · ${r.met} of ${r.rated} met` : ""}</summary>
+      <ul class="checks">${pr.map((p) => `<li class="p-${esc(p.st)}"><i aria-hidden="true">${p.st === "ok" ? "✓" : p.st === "warn" ? "!" : "·"}</i>${esc(p.t)}</li>`).join("")}</ul></details>`);
+  expand.push(`<details class="more"><summary>${iv ? "All segments" : "Segments"} (${(r.sections || []).length})</summary>${table}
+    <p class="footnote">${r.has_power ? "NP = normalised power, IF = NP / FTP, TSS = training stress (100 = one hour at FTP), VI = NP / average power (1.00 = perfectly steady). Decoupling = how much HR rose against power from the first to the second half of a steady ride (below 5 % = good aerobic durability)." : "No power data in this ride – analysis by HR, speed and climbing."}${r.indoor ? " Indoor: the segment table leaves out the virtual speed and distance." : ""}</p></details>`);
+  return `<div class="finding st-${st}"><span class="finding-icon" aria-hidden="true">${icon}</span><p>${esc(r.finding || "")}</p></div>
+    ${tiles.length ? `<div class="figures ride-figures">${tiles.join("")}</div>` : ""}
+    ${zones}${reps}
+    <p class="secondary">${secondary.join('<span class="sep">·</span>')}</p>
+    <div class="expand">${expand.join("")}</div>`;
+}
+
+/* ------------------------------------------------------------ Progress for cyclists: best powers and FTP */
+const BEST_LABEL = { 5: "5 s", 60: "1 min", 300: "5 min", 1200: "20 min", 3600: "60 min" };
+function renderProgressRide(r, D) {
+  const el = $("progress-content");
+  clearTimeout(progressTimer);
+  if (r.open > 0) progressTimer = setTimeout(() => { progressData = null; if (trendsTab === "progress" && lastD) renderProgress(lastD); }, 5000);
+  const rides = (r.rides || []).filter((x) => x.best && Object.keys(x.best).length);
+  const ftp = r.ftp || {};
+  if (!rides.length) {
+    el.innerHTML = `<p class="empty">No rides with power yet${r.open ? ` – ${r.open} activities are still being analysed` : ""}.</p>`;
+    return;
+  }
+  const recentFrom = key(addDays(D.realToday, -42));
+  const bestOf = (list, s) => Math.max(0, ...list.map((x) => x.best[s]).filter(isNum));
+  const rowsBest = Object.keys(BEST_LABEL).map((s) => {
+    const season = bestOf(rides, s), recent = bestOf(rides.filter((x) => x.date >= recentFrom), s);
+    return `<tr><td class="l">${BEST_LABEL[s]}</td><td>${season ? `${nf(season)} W` : "–"}</td><td>${recent ? `<b>${nf(recent)} W</b>` : "–"}</td><td>${season && recent ? `${nf((recent / season) * 100)} %` : "–"}</td></tr>`;
+  }).join("");
+  const b20 = rides.filter((x) => isNum(x.best["1200"]));
+  el.innerHTML = `<div class="pmc-kpis">
+      <div class="kv"><span class="kv-w">${ftp.w ? `${nf(ftp.w)}<small> W</small>` : "–"}</span><span class="kv-l">FTP · ${ftp.source === "plan" ? "from the plan" : ftp.source === "estimate" ? "estimate (95 % of best 20 min, 90 days)" : "unknown"} ${info("Set athlete.ftp_w in the plan after a test (20-min test × 0.95 or ramp test). Without it the dashboard estimates it from your best 20 minutes of the last 90 days.")}</span></div>
+      <div class="kv"><span class="kv-w">${nf(bestOf(rides.filter((x) => x.date >= recentFrom), "1200")) || "–"}<small> W</small></span><span class="kv-l">best 20 min · last 6 weeks</span></div>
+      <div class="kv"><span class="kv-w">${nf(bestOf(rides.filter((x) => x.date >= recentFrom), "300")) || "–"}<small> W</small></span><span class="kv-l">best 5 min · last 6 weeks</span></div>
+      <div class="kv"><span class="kv-w">${nf(rides.length)}</span><span class="kv-l">rides with power · last ${nf(Math.round((r.days || 240) / 30))} months</span></div>
+    </div>
+    <figure class="chart"><figcaption>Best 20-min power per ride <span class="muted">W · ★ = test · dashed = FTP</span></figcaption><div class="chart-h"><canvas id="c-prog-ride" role="img" aria-label="Best 20-min power per ride"></canvas></div></figure>
+    <h3 class="sub-title">Best powers <span class="muted">· season vs last 6 weeks</span></h3>
+    <div class="table-wrap"><table class="table mini"><thead><tr><th class="l">Duration</th><th>Season best</th><th>Last 6 weeks</th><th>of season best</th></tr></thead><tbody>${rowsBest}</tbody></table></div>
+    ${r.open ? `<p class="hint">${r.open} of ${r.total} activities are still being analysed – the view updates itself.</p>` : ""}`;
+  if (!b20.length) { emptyChart("c-prog-ride", "no rides of 20 min or longer with power"); return; }
+  draw("c-prog-ride", {
+    type: "line",
+    data: { labels: b20.map((x) => fTM(parseDate(x.date))), datasets: [
+      { label: "Best 20 min", data: b20.map((x) => x.best["1200"]), borderColor: css("--c-bike"), backgroundColor: css("--c-bike"), borderWidth: 2, tension: 0.2,
+        pointRadius: b20.map((x) => (x.test ? 6 : 3)), pointStyle: b20.map((x) => (x.test ? "star" : "circle")) },
+      ...(ftp.w ? [{ label: "FTP", data: b20.map(() => ftp.w), borderColor: css("--ink-2"), borderDash: [4, 3], borderWidth: 1.5, pointRadius: 0 }] : []),
+    ] },
+    options: { scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true } }, y: { border: { display: false }, ticks: { callback: (v) => `${nf(v)} W` } } },
+      plugins: { tooltip: { callbacks: { title: (it) => { const x = b20[it[0].dataIndex]; return [`${fShort(parseDate(x.date))} · ${x.name}`, x.indoor ? "indoor" : "outdoor"]; },
+        label: (c) => (c.dataset.label === "FTP" ? `FTP\t${nf(c.raw)} W` : `Best 20 min\t${nf(c.raw)} W`),
+        afterLabel: (c) => { if (c.dataset.label === "FTP") return ""; const x = b20[c.dataIndex]; return isNum(x.power_np) ? `NP of the ride ${nf(x.power_np)} W` : ""; } } } } },
+  });
 }
 
 /* ------------------------------------------------------------ Readiness (recovery today) */
@@ -1408,7 +1524,7 @@ function actDetail(a, D) {
     ["Intensity", ki.reason ? `<span title="${esc(ki.reason)}">${esc(CAT_NAME[ki.kat])}</span>` : "–"],
     ["TE aerobic / anaerobic", isNum(a.te_aerobic) ? `${nf(a.te_aerobic, 1)} / ${nf(a.te_anaerobic, 1)}` : "–"], ["Load", nf(a.training_load)],
   ];
-  const ratable = run && /^\d+$/.test(String(a.activity_id || ""));
+  const ratable = (run || isBike(a.type)) && /^\d+$/.test(String(a.activity_id || ""));
   return `<div class="act-det">
     <dl class="det-figures">${z.map(([l, w]) => `<div><dt>${l}</dt><dd>${w}</dd></div>`).join("")}</dl>
     ${run ? zoneStrip(a, D, { large: true }) : ""}
@@ -2331,10 +2447,6 @@ function todayLine(i) {
 let progressData = null, progressTimer = null;
 function renderProgress(D) {
   const el = $("progress-content");
-  if (SPORT.key !== "running") {
-    el.innerHTML = `<p class="empty">Progress for ${esc(SPORT.key)} (power and climbing efforts over the season) is not built yet – the other tabs already use your ${esc(SPORT.key)} data.</p>`;
-    return;
-  }
   if (!progressData) {
     el.innerHTML = `<p class="loading-text">Loading …</p>`;
     fetchJson("/api/progress").then((r) => { progressData = r; if (trendsTab === "progress") renderProgress(lastD || D); });
@@ -2342,6 +2454,7 @@ function renderProgress(D) {
   }
   const r = progressData;
   if (!r.ok) { el.innerHTML = `<p class="empty">${esc(r.error || "not available")}</p>`; return; }
+  if (SPORT.key === "cycling") { renderProgressRide(r, D); return; }
   clearTimeout(progressTimer);
   if (r.open > 0) progressTimer = setTimeout(() => { progressData = null; if (trendsTab === "progress" && lastD) renderProgress(lastD); }, 5000);
   const uphill = r.sessions.filter((e) => e.uphill), flat = r.sessions.filter((e) => !e.uphill);

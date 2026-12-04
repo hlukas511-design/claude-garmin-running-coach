@@ -99,7 +99,8 @@ Read the current file first, change it, write it back as valid JSON (UTF-8, 2-sp
   (any other ride), `ski_tour`, `strength`, `bouldering`, `race` (counts as the main sport).
 - **main_sport:** `"running"` (default) or `"cycling"`. The dashboard counts km, elevation, time in zone and the
   intensity tab for the main sport and reads the zones from `hr_zones_run` or `hr_zones_bike` (cyclists: copy
-  Garmin's `CYCLING` zones from `data/hr_zones.json`). Cyclists with a power meter: `ftp_w`, `ftp_date`.
+  Garmin's `CYCLING` zones from `data/hr_zones.json`). Cyclists with a power meter: `ftp_w` (watts) and `ftp_date`
+  – without them the dashboard estimates FTP as 95 % of the best 20 minutes of the last 90 days.
 - **intensity:** `easy`, `moderate` or `hard` (colours in the dashboard). **rpe:** Borg CR10 text.
 - **target_hr:** `"under 150"` or `"168–176"`. **details** may contain `"strength 30 min"` (counted as strength
   time) and climbing like `"700–1,000 m"` (planned elevation).
@@ -110,7 +111,8 @@ Read the current file first, change it, write it back as valid JSON (UTF-8, 2-sp
   (terrain, weather, hints). Keep `details` as a one-paragraph summary (it still carries `"strength 30 min"` for the
   strength time). Without `sessions` the dashboard splits `details` into steps automatically.
 - **workout steps:** `type` = warmup | interval | recovery | cooldown | other; duration `min` or `sec` (none =
-  until the lap button); `hr` = `[low, high]`. Repeats: `{"repeat": N, "steps": [...]}`. Without `workout`, the
+  until the lap button); `hr` = `[low, high]`; on the bike `power` = `[low, high]` watts or `ftp_pct` = `[low, high]`
+  % of `ftp_w` (a power target wins over HR on the watch). Repeats: `{"repeat": N, "steps": [...]}`. Without `workout`, the
   watch gets one timed step with the HR target from `target_hr`.
 - Name test sessions with "Test" in the title – the dashboard marks them with ★ in Trends → Progress.
 - The zones in `athlete.hr_zones_run` / `hr_zones_bike` must match the zones for that sport in Garmin Connect (time
@@ -123,8 +125,16 @@ Read the current file first, change it, write it back as valid JSON (UTF-8, 2-sp
   106–120 % FTP), low-cadence strength efforts on climbs. Without a power meter: HR zones and RPE.
 - FTP test every 6–8 weeks (20-min test × 0.95 or a ramp test) – name it with "Test" in the title.
 - Indoor and outdoor km are not comparable – the plan steers time, climbing and intensity, not km.
+- Power targets: `targets.power` on the day (`"250–270 W"` or `"95–105 % FTP"`) is what the dashboard checks the
+  reps against; `power` / `ftp_pct` in the workout steps go to the watch.
+- The dashboard analyses every ride from the FIT file (`dashboard/ride.py`): with power (power meter outdoors,
+  smart trainer / Zwift indoors) avg and normalised power, IF, TSS, W/kg, time in the 7 Coggan power zones, power
+  per rep (reps from the workout steps or from clearly harder laps), fade over the reps and aerobic decoupling on
+  steady rides; without power HR, speed and climbing. Trends → Progress shows best 5 s – 60 min powers (season vs
+  last 6 weeks) and the best 20 minutes per ride against FTP.
 - Evaluate rides by time in zone, avg/normalised power and power per interval when a power meter is used; HR on
-  the bike lags behind short efforts – judge short intervals by power or RPE.
+  the bike lags behind short efforts – judge short intervals by power or RPE. Decoupling below 5 % on a long
+  steady ride = good aerobic durability.
 
 ## Changing the code
 Everything in this repository is English. Keep personal data out of tracked files (names, e-mail, home paths,

@@ -70,11 +70,14 @@ Local web page with recovery, plan, session analysis, week and trends. Runs only
   - *Intensity:* real **time in HR zones** of all runs (4 weeks; Garmin `hrTimeInZone` from `activities.json`,
     time below Z1 counts as easy, runs without zone data fall back to avg HR) and run time per week split into
     easy / moderate / hard (bar height = hours, current week pale).
-  - *Progress:* VAM and GAP of all interval sessions of the last 8 months (uphill/flat), tests as ★
-    (name or plan title contains "Test"), table collapsible. Axes keep a minimum span (300 m/h, 0:45 min/km) so
+  - *Progress:* runners: VAM and GAP of all interval sessions of the last 8 months (uphill/flat), tests as ★
+    (name or plan title contains "Test"), table collapsible. Cyclists: FTP (plan or estimate), best 20 min per
+    ride against FTP, best powers 5 s – 60 min season vs last 6 weeks. Axes keep a minimum span (300 m/h, 0:45 min/km) so
     small changes are not drawn as steep jumps; a different rep length is pointed out next to the change.
-- **Activities:** last 15, sortable, with a time-in-zone strip per run; click a row for details and, for runs,
-  the session analysis.
+- **Activities:** last 15, sortable, with a time-in-zone strip per run; click a row for details and, for runs
+  and rides, the session analysis. Rides (`ride.py`): with power avg / normalised power, IF, TSS, W/kg, power
+  zones (Coggan Z1–Z7 from FTP), power per rep with the plan band, fade, decoupling; without power HR, speed and
+  climbing. Indoor rides (Zwift, trainer) leave out the virtual speed and distance.
 
 Intensity of a session (used for "hard sessions last week" and the load forecast): runs by time in zone –
 hard = ≥ 5 min in Z4+ or ≥ 20 min in Z3+, moderate = ≥ 25 % of the time above Z1, otherwise easy; other sports
@@ -95,6 +98,7 @@ status = green/yellow/orange/red – deliberately separate.
 |---|---|
 | `server.py` | local web server and API: `/api/plan`, `/api/activities`, `/api/days`, `/api/status`, `GET`/`POST /api/sync`, `/api/session?id=…`, `/api/progress`, `/api/conditions[?date=…]` |
 | `session.py` | session analysis from `data\fit\<activity_id>.zip` (library `fitparse`, installed by `uv` on start) |
+| `ride.py` | FIT analysis of rides (power, NP, best efforts, intervals, decoupling) – called by `session.py` |
 | `theme.js` | applies the saved light/dark choice before the page is drawn |
 | `snapshot.py` | builds the read-only phone snapshot in `dashboard/snapshot/` |
 | `conditions.py` | weather (Open-Meteo) and avalanche report (avalanche.report) – **the only internet access**, no account, no personal data; live data at most every 30 minutes, past days once (then from `data/conditions/`) |

@@ -64,7 +64,16 @@ def hr_range(text) -> tuple[int, int] | None:
     return None
 
 
-def step(num: int, kind: str, sport, *, sec=None, hr=None, note=None) -> dict:
+def power_range(s: dict):
+    """Step power target: "power": [lo, hi] in watts, or "ftp_pct": [lo, hi] with athlete.ftp_w from the plan."""
+    if isinstance(s.get("power"), (list, tuple)) and len(s["power"]) == 2:
+        return int(s["power"][0]), int(s["power"][1])
+    if isinstance(s.get("ftp_pct"), (list, tuple)) and len(s["ftp_pct"]) == 2 and FTP_W:
+        return round(s["ftp_pct"][0] * FTP_W / 100), round(s["ftp_pct"][1] * FTP_W / 100)
+    return None
+
+
+def step(num: int, kind: str, sport, *, sec=None, hr=None, power=None, note=None) -> dict:
     d = {"type": "ExecutableStepDTO", "stepOrder": num,
          "stepType": {"stepTypeId": STEP[kind][0], "stepTypeKey": STEP[kind][1]}}
     if sec:
@@ -72,7 +81,10 @@ def step(num: int, kind: str, sport, *, sec=None, hr=None, note=None) -> dict:
         d["endConditionValue"] = int(sec)
     else:  # until lap button
         d["endCondition"] = {"conditionTypeId": 1, "conditionTypeKey": "lap.button"}
-    if hr:
+    if power:  # watts; power wins over HR (HR lags behind on the bike)
+        d["targetType"] = {"workoutTargetTypeId": 2, "workoutTargetTypeKey": "power.zone"}
+        d["targetValueOne"], d["targetValueTwo"] = power
+    elif hr:
         d["targetType"] = {"workoutTargetTypeId": 4, "workoutTargetTypeKey": "heart.rate.zone"}
         d["targetValueOne"], d["targetValueTwo"] = hr
     else:
@@ -84,7 +96,8 @@ def step(num: int, kind: str, sport, *, sec=None, hr=None, note=None) -> dict:
 
 def steps_from_definition(defs: list, sport, start: int = 1) -> tuple[list, int]:
     """Compact format from training_plan.json:
-    {"type": "warmup|interval|recovery|cooldown|other", "min": 15 | "sec": 20 | (neither = lap button), "hr": [lo, hi], "note": "…"}
+    {"type": "warmup|interval|recovery|cooldown|other", "min": 15 | "sec": 20 | (neither = lap button), "hr": [lo, hi],
+     "power": [lo, hi] (W) | "ftp_pct": [lo, hi] (% of athlete.ftp_w), "note": "…"}
     {"repeat": 6, "steps": [ … ]}"""
     out, num = [], start
     for s in defs:
@@ -98,7 +111,7 @@ def steps_from_definition(defs: list, sport, start: int = 1) -> tuple[list, int]
             num = num_inner
             continue
         sec = s.get("sec") or (s["min"] * 60 if s.get("min") else None)
-        out.append(step(num, s.get("type", "interval"), sport, sec=sec, hr=hr_range(s.get("hr")), note=s.get("note")))
+        out.append(step(num, s.get("type", "interval"), sport, sec=sec, hr=hr_range(s.get("hr")), power=power_range(s), note=s.get("note")))
         num += 1
     return out, num
 
@@ -124,6 +137,7 @@ def session_text(x: dict, with_title: bool) -> str:
 
 
 MAIN_SPORT = "running"  # athlete.main_sport from the plan, set in main()
+FTP_W = None  # athlete.ftp_w from the plan (power targets in % FTP), set in main()
 
 
 def workouts_for_day(day: dict) -> list[tuple[str, dict]]:
@@ -207,8 +221,9 @@ def main():
     a = ap.parse_args()
     today = date.today().isoformat()
     plan = json.loads(PLAN.read_text(encoding="utf-8-sig"))
-    global MAIN_SPORT
+    global MAIN_SPORT, FTP_W
     MAIN_SPORT = str((plan.get("athlete") or {}).get("main_sport") or "running").lower()
+    FTP_W = (plan.get("athlete") or {}).get("ftp_w") or None
     days = [t for t in plan.get("days", []) if t.get("date", "") >= today]
 
     planned = [(t["date"], *w) for t in days for w in workouts_for_day(t)]
