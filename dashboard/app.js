@@ -48,6 +48,7 @@ function fHours(min) {
 
 const PLAN_TYPES = {
   rest: "Rest day", easy_run: "Easy run", quality_run: "Quality run", long_run: "Long run",
+  easy_ride: "Easy ride", quality_ride: "Quality ride", long_ride: "Long ride",
   bike: "Bike", ski_tour: "Ski touring", strength: "Strength", bouldering: "Bouldering", race: "Race",
 };
 const ACT_TYPES = {
@@ -66,8 +67,30 @@ const isBike = (t) => /cycl|ride|biking|bike/i.test(t || "");
 const isSkiTour = (t) => /backcountry|ski_tour|splitboard/i.test(t || "");
 const isOnFoot = (t) => /run|backcountry|ski_tour|splitboard|hiking|mountaineering/i.test(t || "");
 const counts = (a) => a.type !== "walking"; // walking does not count as training
+
+/* ---------- Main sport (training_plan.json → athlete.main_sport: "running" default, or "cycling").
+   Everything that counts "the main sport" – week metrics, time in zone, intensity tab, elevation, zones – reads
+   SPORT; the rest of the dashboard (recovery, load, plan, season, check-ins) is the same for every sport. */
+const SPORT_PROFILES = {
+  running: {
+    key: "running", season: "run", isMain: isRun, elevOf: isOnFoot, zonesKey: "hr_zones_run",
+    noun: "run", nouns: "runs", Noun: "Run", kmLabel: "Run km", elevLabel: "Elevation on foot",
+    elevInfo: "Running, ski touring, hiking, mountaineering – not cycling.",
+    kmInfo: "No target: the plan steers time, elevation and intensity, not run km (in winter part of the volume may be ski touring).",
+    planElev: (t) => /run|race/.test(t.type || "") || t.type === "ski_tour",
+  },
+  cycling: {
+    key: "cycling", season: "bike", isMain: isBike, elevOf: isBike, zonesKey: "hr_zones_bike",
+    noun: "ride", nouns: "rides", Noun: "Ride", kmLabel: "Ride km", elevLabel: "Elevation on the bike",
+    elevInfo: "Climbing on all rides (road, gravel, MTB, indoor rides with simulated climbs).",
+    kmInfo: "No target: the plan steers time, climbing and intensity, not km (indoor and outdoor km are not comparable).",
+    planElev: (t) => /ride|bike|race/.test(t.type || ""),
+  },
+};
+let SPORT = SPORT_PROFILES.running;
 const TYPE_MATCHES = {
-  easy_run: isRun, quality_run: isRun, long_run: isRun, race: isRun,
+  easy_run: isRun, quality_run: isRun, long_run: isRun, race: (t) => SPORT.isMain(t),
+  easy_ride: isBike, quality_ride: isBike, long_ride: isBike,
   bike: isBike, ski_tour: isSkiTour,
   strength: (t) => /strength|fitness|cardio|hiit/i.test(t),
   bouldering: (t) => /boulder|climb/i.test(t),
@@ -77,7 +100,7 @@ const TYPE_MATCHES = {
 const CAT_NAME = { easy: "easy", moderate: "moderate", hard: "hard", rest: "rest" };
 function intensityFromText(day) {
   const i = String(day.intensity || "").toLowerCase();
-  if (day.type === "race" || day.type === "quality_run" || /hard|intense|high|threshold|vo2|max/.test(i)) return "hard";
+  if (day.type === "race" || day.type === "quality_run" || day.type === "quality_ride" || /hard|intense|high|threshold|vo2|max/.test(i)) return "hard";
   if (/moderate|tempo|steady|brisk/.test(i)) return "moderate";
   return "easy";
 }
@@ -85,8 +108,8 @@ function planKat(day) { // colour = intensity only
   if (!day || day.type === "rest") return "rest";
   return intensityFromText(day);
 }
-function zoneList(athlete) {
-  const z = athlete && athlete.hr_zones_run;
+function zoneList(athlete) { // HR zones of the main sport (Garmin's zones for that sport), running zones as fallback
+  const z = athlete && (athlete[SPORT.zonesKey] || athlete.hr_zones_run);
   if (!z || typeof z !== "object") return [];
   return Object.entries(z).filter(([, v]) => Array.isArray(v) && v.length === 2 && isNum(v[0]) && isNum(v[1])).sort((a, b) => a[1][0] - b[1][0]);
 }
@@ -121,7 +144,7 @@ const zoneKat = (i) => (i <= 0 ? "easy" : i === 1 ? "moderate" : "hard");
 // Other sports (zones are running zones): Garmin training effect – hard = anaerobic ≥ 2.0 (intervals),
 // moderate = aerobic ≥ 3.0. Aerobic TE alone never makes a session hard: long easy sessions also reach 4.
 function actCatInfo(a, zones) {
-  const zm = isRun(a.type) ? zoneMinutes(a, zones) : null;
+  const zm = SPORT.isMain(a.type) ? zoneMinutes(a, zones) : null;
   if (zm && zm.exact && zm.min.length >= 4) {
     const m = zm.min, tot = sum(m, (x) => x), z2 = tot - m[0], z3 = sum(m.slice(2), (x) => x), z4 = sum(m.slice(3), (x) => x);
     const kat = z4 >= 5 || z3 >= 20 ? "hard" : tot > 0 && z2 / tot >= 0.25 ? "moderate" : "easy";
@@ -132,7 +155,7 @@ function actCatInfo(a, zones) {
     const kat = ana >= 2 ? "hard" : a.te_aerobic >= 3 ? "moderate" : "easy";
     return { kat, reason: `training effect aerobic ${nf(a.te_aerobic, 1)} / anaerobic ${nf(ana, 1)}` };
   }
-  if (isRun(a.type) && isNum(a.hr_avg) && zones.length) {
+  if (SPORT.isMain(a.type) && isNum(a.hr_avg) && zones.length) {
     const i = zoneIndex(a.hr_avg, zones);
     return { kat: zoneKat(i), reason: `avg HR in ${zones[i][0]}` };
   }
@@ -142,7 +165,7 @@ const actCat = (a, zones) => actCatInfo(a, zones).kat;
 
 // Compact time-in-zone strip for one run (Z1 … Z5), same colours as the Intensity tab
 function zoneStrip(a, D, { large = false } = {}) {
-  if (!isRun(a.type)) return "";
+  if (!SPORT.isMain(a.type)) return "";
   const zm = zoneMinutes(a, D.zones);
   if (!zm || !zm.exact) return "";
   const tot = sum(zm.min, (x) => x);
@@ -321,6 +344,7 @@ function prepare({ plan, act, days, status, checkins }) {
   const actsPerDay = new Map();
   for (const a of activities) { if (!actsPerDay.has(a.day)) actsPerDay.set(a.day, []); actsPerDay.get(a.day).push(a); }
   const athlete = (p && p.athlete) || {};
+  SPORT = SPORT_PROFILES[String(athlete.main_sport || "").toLowerCase()] || SPORT_PROFILES.running;
   const planDays = (p && Array.isArray(p.days) ? p.days : []).filter((t) => t && parseDate(t.date));
   return {
     plan: p, planError: plan && !plan.ok ? plan.error : null,
@@ -1102,10 +1126,10 @@ function weekValues(acts, zones) {
   for (const a of acts.filter(counts)) {
     w.n++;
     if (isNum(a.duration_min)) w.min += a.duration_min;
-    if (isRun(a.type) && isNum(a.distance_km)) w.km += a.distance_km;
-    if (isOnFoot(a.type) && isNum(a.elevation_gain)) w.elev += a.elevation_gain;
+    if (SPORT.isMain(a.type) && isNum(a.distance_km)) w.km += a.distance_km;
+    if (SPORT.elevOf(a.type) && isNum(a.elevation_gain)) w.elev += a.elevation_gain;
     if (isNum(a.training_load)) w.load += a.training_load;
-    const zm = isRun(a.type) ? zoneMinutes(a, zones) : null;
+    const zm = SPORT.isMain(a.type) ? zoneMinutes(a, zones) : null;
     if (zm) {
       w.runMin += sum(zm.min, (m) => m);
       w.runEasy += zm.min[0];
@@ -1137,7 +1161,7 @@ function planWeek(D) { // plan values of the current calendar week
   const active = D.planDays.filter((t) => { const d = parseDate(t.date); return d >= mo && d <= so && t.type !== "rest"; });
   const planMin = sum(active, (t) => t.duration_min);
   const targetH = (planIsThisWeek ? volumeMid(w.volume_h) : null) ?? (planMin ? planMin / 60 : null);
-  const planElev = sum(active, (t) => (isOnFoot(t.type === "ski_tour" ? "ski_tour" : /run|race/.test(t.type) ? "run" : "") ? elevFromText(t.details) : null));
+  const planElev = sum(active, (t) => (SPORT.planElev(t) ? elevFromText(t.details) : null));
   return { active, planMin, targetH, planElev, planIsThisWeek };
 }
 
@@ -1192,17 +1216,17 @@ function renderWeek(D) {
     kpi({ label: "Training time", value: nf(now.min / 60, 1), unit: targetH ? `/ ${esc(planIsThisWeek && w.volume_h ? w.volume_h : nf(targetH, 1))} h` : "h",
       share: targetH ? now.min / 60 / targetH : null, marker: targetH && plannedUntilToday ? plannedUntilToday / 60 / targetH : null, extra: lastWk(fmtH(prevWeek.min)),
       info: targetH ? `Marker = planned until today (${fmtH(plannedUntilToday)}). Planned sessions without rest days: ${fmtH(planMin)}.` : "There is no plan for this week." }),
-    kpi({ label: "Elevation on foot", value: nf(now.elev), unit: elevRef ? `/ ≈ ${nf(elevRef)} m` : "m", share: elevRef > 0 ? now.elev / elevRef : null, extra: lastWk(`${nf(prevWeek.elev)} m`),
-      info: `Running, ski touring, hiking, mountaineering – not cycling. ${planElev ? "Target from the elevation figures in the plan (middle of the ranges)." : "No plan figure: last week as reference."}` }),
-    kpi({ label: "Run km", value: nf(now.km, 1), unit: "km", extra: lastWk(`${nf(prevWeek.km, 1)} km`),
-      info: "No target: the plan steers time, elevation and intensity, not run km (in winter part of the volume is ski touring)." }),
+    kpi({ label: SPORT.elevLabel, value: nf(now.elev), unit: elevRef ? `/ ≈ ${nf(elevRef)} m` : "m", share: elevRef > 0 ? now.elev / elevRef : null, extra: lastWk(`${nf(prevWeek.elev)} m`),
+      info: `${SPORT.elevInfo} ${planElev ? "Target from the elevation figures in the plan (middle of the ranges)." : "No plan figure: last week as reference."}` }),
+    kpi({ label: SPORT.kmLabel, value: nf(now.km, 1), unit: "km", extra: lastWk(`${nf(prevWeek.km, 1)} km`),
+      info: SPORT.kmInfo }),
     kpi({ label: "Quality", value: `${qualityDone.length}`, unit: `/ ${quality.length}`, share: quality.length ? qualityDone.length / quality.length : null,
       extra: lastWk(`${prevHard} hard`), info: (quality.length ? "Planned: " + quality.map((t) => `${t.weekday || fWt(parseDate(t.date))} ${t.title || planTypeName(t.type)}`).join(" · ") : "No quality session planned.")
-        + " Hard sessions last week: runs with ≥ 5 min in Z4+ or ≥ 20 min in Z3+, other sports with anaerobic training effect ≥ 2." }),
+        + ` Hard sessions last week: ${SPORT.nouns} with ≥ 5 min in Z4+ or ≥ 20 min in Z3+, other sports with anaerobic training effect ≥ 2.` }),
     kpi({ label: `Easy (${z1})`, value: easyShare === null ? "–" : nf(easyShare * 100), unit: easyShare === null ? "" : "%",
       share: easyShare, marker: 0.75, cls: easyShare === null ? "" : easyShare >= 0.75 ? "good" : easyShare >= 0.6 ? "warn" : "bad",
       extra: `target ≥ 75 % · ${lastWk(prevEasy === null ? "–" : `${nf(prevEasy * 100)} %`)}`,
-      info: `Share of run time in ${z1}, from the HR data of the watch (time below ${z1} counts as easy). Marker = target 75 %.` }),
+      info: `Share of ${SPORT.noun} time in ${z1}, from the HR data of the watch (time below ${z1} counts as easy). Marker = target 75 %.` }),
   ].join("");
 
   const cells = [];
@@ -1273,7 +1297,7 @@ function renderIntensity(D) {
   const zones = D.zones;
   if (!zones.length) { el.innerHTML = `<p class="empty">no HR zones in the training plan</p>`; return; }
   const since = addDays(D.today, -27);
-  const runs = D.activities.filter((a) => isRun(a.type) && a._d >= since && isNum(a.duration_min) && a.duration_min > 0);
+  const runs = D.activities.filter((a) => SPORT.isMain(a.type) && a._d >= since && isNum(a.duration_min) && a.duration_min > 0);
   const min = zones.map(() => 0);
   let withoutHr = 0, estimated = 0;
   for (const a of runs) {
@@ -1283,7 +1307,7 @@ function renderIntensity(D) {
     zm.min.forEach((m, i) => (min[i] += m));
   }
   const total = min.reduce((s, v) => s + v, 0);
-  if (total <= 0) { el.innerHTML = `<p class="empty">no runs with HR in the last 4 weeks</p>`; return; }
+  if (total <= 0) { el.innerHTML = `<p class="empty">no ${SPORT.nouns} with HR in the last 4 weeks</p>`; return; }
   const pct = min.map((v) => (v / total) * 100);
   const z1 = pct[0];
   const st = z1 >= 75 ? "good" : z1 >= 60 ? "warn" : "bad";
@@ -1293,7 +1317,7 @@ function renderIntensity(D) {
     const mo = addDays(mondayOf(D.today), -7 * i), so = addDays(mo, 6);
     const w = { mo, k: [0, 0, 0] };
     for (const a of D.activities) {
-      if (!isRun(a.type) || a._d < mo || a._d > so) continue;
+      if (!SPORT.isMain(a.type) || a._d < mo || a._d > so) continue;
       const zm = zoneMinutes(a, zones);
       if (zm) zm.min.forEach((m, i) => (w.k[Math.min(2, i)] += m));
     }
@@ -1308,13 +1332,13 @@ function renderIntensity(D) {
         <span class="lab" style="left:0;transform:none">0</span><span class="lab" style="left:75%">target 75–80</span><span class="lab" style="left:100%;transform:translateX(-100%)">100 %</span></div>
       <div class="zones">${zones.map(([n, [lo, hi]], i) => `<div class="zone k-${zoneKat(i)}" data-tip-head="${esc(n)} · ${lo}–${hi} bpm" title="Share\t${nf(pct[i], 1)} %\nTime\t${fHours(min[i])}">
         <span class="zn"><b>${esc(n)}</b> ${lo}–${hi}</span><span class="zb"><span style="width:${pct[i]}%"></span></span><span class="zw">${nf(pct[i])} % · ${fHours(min[i])}</span></div>`).join("")}</div>
-      <p class="footnote">${runs.length} runs, ${fHours(total)} with HR${withoutHr ? `, ${fHours(withoutHr)} without HR not counted` : ""}. Time in zone from the HR data of the watch – an interval session splits into warm-up, reps and recoveries. Time below ${esc(zones[0][0])} counts as easy.${estimated ? ` ${estimated} ${estimated === 1 ? "run" : "runs"} without zone data counted by avg HR.` : ""}</p>
+      <p class="footnote">${runs.length} ${SPORT.nouns}, ${fHours(total)} with HR${withoutHr ? `, ${fHours(withoutHr)} without HR not counted` : ""}. Time in zone from the HR data of the watch – an interval session splits into warm-up, reps and recoveries. Time below ${esc(zones[0][0])} counts as easy.${estimated ? ` ${estimated} ${estimated === 1 ? SPORT.noun : SPORT.nouns} without zone data counted by avg HR.` : ""}</p>
     </div>
     <div>
-      <div class="kv-l">Run time per week <span class="muted">(easy / moderate / hard · height = hours)</span></div>
+      <div class="kv-l">${SPORT.Noun} time per week <span class="muted">(easy / moderate / hard · height = hours)</span></div>
       <div class="weeks-stack">${weeks.map((w, j) => {
         const s = w.k[0] + w.k[1] + w.k[2], running = j === weeks.length - 1;
-        return `<div class="ws${running ? " running" : ""}" data-tip-head="Week ${isoWeek(w.mo)}${running ? " · in progress" : ""}" title="${s ? `Run time\t${fHours(s)}\n` + w.k.map((m, i) => `${["Easy", "Moderate", "Hard"][i]}\t${fHours(m)} · ${nf((m / s) * 100)} %`).join("\n") : "No runs"}">
+        return `<div class="ws${running ? " running" : ""}" data-tip-head="Week ${isoWeek(w.mo)}${running ? " · in progress" : ""}" title="${s ? `${SPORT.Noun} time\t${fHours(s)}\n` + w.k.map((m, i) => `${["Easy", "Moderate", "Hard"][i]}\t${fHours(m)} · ${nf((m / s) * 100)} %`).join("\n") : `No ${SPORT.nouns}`}">
           <span class="ws-h">${s ? nf(s / 60, 1) : ""}</span>
           <span class="ws-bal">${s ? w.k.map((m, i) => `<i class="k-${["easy", "moderate", "hard"][i]}" style="height:${(m / maxWeek) * 100}%"></i>`).join("") : ""}</span>
           <span class="ws-l">${running ? "now" : isoWeek(w.mo)}</span></div>`;
@@ -1754,8 +1778,8 @@ const bandsPlugin = {
 
 /* ------------------------------------------------------------ Load */
 const METRICS = {
-  km: { label: "Run km", value: (w) => +w.km.toFixed(1), fmt: (v) => `${nf(v, 1)} km`, axis: (v) => nf(v) },
-  elev: { label: "Elevation on foot", value: (w) => Math.round(w.elev), fmt: (v) => `${nf(v)} m`, axis: (v) => nf(v) },
+  km: { get label() { return SPORT.kmLabel; }, value: (w) => +w.km.toFixed(1), fmt: (v) => `${nf(v, 1)} km`, axis: (v) => nf(v) },
+  elev: { get label() { return SPORT.elevLabel; }, value: (w) => Math.round(w.elev), fmt: (v) => `${nf(v)} m`, axis: (v) => nf(v) },
   load: { label: "Training Load", value: (w) => Math.round(w.load), fmt: (v) => `Load ${nf(v)}`, axis: (v) => nf(v) },
 };
 function weekTotals(D) {
@@ -1767,14 +1791,17 @@ function weekTotals(D) {
     if (idx < 0 || idx > 11) continue;
     const w = weeks[idx];
     if (isNum(a.duration_min)) w.min += a.duration_min;
-    if (isRun(a.type) && isNum(a.distance_km)) w.km += a.distance_km;
-    if (isOnFoot(a.type) && isNum(a.elevation_gain)) w.elev += a.elevation_gain;
+    if (SPORT.isMain(a.type) && isNum(a.distance_km)) w.km += a.distance_km;
+    if (SPORT.elevOf(a.type) && isNum(a.elevation_gain)) w.elev += a.elevation_gain;
     if (isNum(a.training_load)) w.load += a.training_load;
   }
   return { firstWeek, weeks };
 }
 function renderLoad(D) {
-  document.querySelectorAll("#last-switcher button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === loadMetric)));
+  document.querySelectorAll("#last-switcher button").forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.dataset.m === loadMetric));
+    if (b.dataset.m === "km") b.textContent = SPORT.kmLabel;
+  });
   if (!D.activities.length) { emptyChart("c-last", "no data"); $("last-info").textContent = ""; return; }
   const { weeks } = weekTotals(D);
   const M = METRICS[loadMetric] || METRICS.km;
@@ -1826,9 +1853,10 @@ function sportOfAct(t) {
   return "other";
 }
 function sportOfPlan(type) {
-  if (/run|race/.test(type || "")) return "run";
+  if (type === "race") return SPORT.season;
+  if (/run/.test(type || "")) return "run";
   if (type === "ski_tour") return "ski_tour";
-  if (type === "bike") return "bike";
+  if (type === "bike" || /ride/.test(type || "")) return "bike";
   if (type === "strength" || type === "bouldering") return "strength";
   return null; // rest
 }
@@ -1875,7 +1903,7 @@ function seasonData(D) {
     const sp = sportOfAct(a.type);
     weeks[i].actual[sp] = (weeks[i].actual[sp] || 0) + a.duration_min / 60;
     weeks[i].actualSum += a.duration_min / 60;
-    if (isOnFoot(a.type) && isNum(a.elevation_gain)) weeks[i].elev += a.elevation_gain;
+    if (SPORT.elevOf(a.type) && isNum(a.elevation_gain)) weeks[i].elev += a.elevation_gain;
   }
   for (const w of weeks) {
     // plan per sport: current plan week from the days (always current), otherwise from season.weeks
@@ -1984,6 +2012,7 @@ const seasonPlugin = {
   },
 };
 function renderSeason(D) {
+  SPORTS.sort((a, b) => (b.k === SPORT.season) - (a.k === SPORT.season)); // main sport at the bottom of the stack
   document.querySelectorAll("#season-switcher button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.z === seasonRange)));
   const S = seasonData(D);
   const { weeks } = S;
@@ -2044,7 +2073,7 @@ function renderSeason(D) {
                 if (w.plan) { z.push(`Total planned\t${fHours(w.plan.sum * 60)}`); z.push(`Target\t${rangeText}`); } else z.push("Not planned yet");
               } else {
                 z.push(`Total\t${fHours(w.actualSum * 60)}${w.time === "now" && w.plan ? ` of ${fHours(w.plan.sum * 60)}` : ""}`);
-                if (w.elev) z.push(`Elevation on foot\t${nf(w.elev)} m`);
+                if (w.elev) z.push(`${SPORT.elevLabel}\t${nf(w.elev)} m`);
                 if (w.plan) z.push(`Target\t${rangeText}`);
                 if (w.time === "now" && w.plan) {
                   const open = SPORTS.filter((s) => w.plan.sport[s.k] > 0 && !(w.actual[s.k] > 0)).map((s) => `${s.name} ${fHours(w.plan.sport[s.k] * 60)}`);
@@ -2302,6 +2331,10 @@ function todayLine(i) {
 let progressData = null, progressTimer = null;
 function renderProgress(D) {
   const el = $("progress-content");
+  if (SPORT.key !== "running") {
+    el.innerHTML = `<p class="empty">Progress for ${esc(SPORT.key)} (power and climbing efforts over the season) is not built yet – the other tabs already use your ${esc(SPORT.key)} data.</p>`;
+    return;
+  }
   if (!progressData) {
     el.innerHTML = `<p class="loading-text">Loading …</p>`;
     fetchJson("/api/progress").then((r) => { progressData = r; if (trendsTab === "progress") renderProgress(lastD || D); });

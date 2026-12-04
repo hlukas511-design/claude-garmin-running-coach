@@ -82,7 +82,8 @@ Read the current file first, change it, write it back as valid JSON (UTF-8, 2-sp
      ]}
   ],
   "rules": ["Resting HR above … or HRV below the band → quality session becomes easy."],
-  "athlete": {"hr_zones_run": {"Z1": [lo, hi], "Z2": [lo, hi], "Z3": [lo, hi], "Z4": [lo, hi], "Z5": [lo, hi]},
+  "athlete": {"main_sport": "running",
+              "hr_zones_run": {"Z1": [lo, hi], "Z2": [lo, hi], "Z3": [lo, hi], "Z4": [lo, hi], "Z5": [lo, hi]},
               "lactate_threshold_hr": 0, "hr_max": 0,
               "baseline": {"resting_hr": 0, "hrv_ms": 0, "hrv_band": [lo, hi]}},
   "races": [{"date": "YYYY-MM-DD", "name": "…", "km": 0, "elev": 0, "prio": "A", "status": "planned"}],
@@ -94,7 +95,11 @@ Read the current file first, change it, write it back as valid JSON (UTF-8, 2-sp
 }
 ```
 
-- **Day types:** `rest`, `easy_run`, `quality_run`, `long_run`, `bike`, `ski_tour`, `strength`, `bouldering`, `race`.
+- **Day types:** `rest`, `easy_run`, `quality_run`, `long_run`, `easy_ride`, `quality_ride`, `long_ride`, `bike`
+  (any other ride), `ski_tour`, `strength`, `bouldering`, `race` (counts as the main sport).
+- **main_sport:** `"running"` (default) or `"cycling"`. The dashboard counts km, elevation, time in zone and the
+  intensity tab for the main sport and reads the zones from `hr_zones_run` or `hr_zones_bike` (cyclists: copy
+  Garmin's `CYCLING` zones from `data/hr_zones.json`). Cyclists with a power meter: `ftp_w`, `ftp_date`.
 - **intensity:** `easy`, `moderate` or `hard` (colours in the dashboard). **rpe:** Borg CR10 text.
 - **target_hr:** `"under 150"` or `"168–176"`. **details** may contain `"strength 30 min"` (counted as strength
   time) and climbing like `"700–1,000 m"` (planned elevation).
@@ -108,8 +113,18 @@ Read the current file first, change it, write it back as valid JSON (UTF-8, 2-sp
   until the lap button); `hr` = `[low, high]`. Repeats: `{"repeat": N, "steps": [...]}`. Without `workout`, the
   watch gets one timed step with the HR target from `target_hr`.
 - Name test sessions with "Test" in the title – the dashboard marks them with ★ in Trends → Progress.
-- The zones in `athlete.hr_zones_run` must match the running zones in Garmin Connect (time in zone comes from
-  Garmin).
+- The zones in `athlete.hr_zones_run` / `hr_zones_bike` must match the zones for that sport in Garmin Connect (time
+  in zone comes from Garmin).
+
+## Coaching cyclists (main_sport "cycling")
+- Same principles: mostly easy (Z1/Z2 endurance), one or two quality rides per week, progression ≤ ~10 %/week,
+  recovery week every 3–4 weeks, fuelling on rides ≥ 75–90 min (long rides 60–90 g carbs/h).
+- Quality rides: sweet spot (88–94 % FTP), threshold (e.g. 2 × 20 min at 95–105 % FTP), VO2max (e.g. 5 × 4 min at
+  106–120 % FTP), low-cadence strength efforts on climbs. Without a power meter: HR zones and RPE.
+- FTP test every 6–8 weeks (20-min test × 0.95 or a ramp test) – name it with "Test" in the title.
+- Indoor and outdoor km are not comparable – the plan steers time, climbing and intensity, not km.
+- Evaluate rides by time in zone, avg/normalised power and power per interval when a power meter is used; HR on
+  the bike lags behind short efforts – judge short intervals by power or RPE.
 
 ## Changing the code
 Everything in this repository is English. Keep personal data out of tracked files (names, e-mail, home paths,

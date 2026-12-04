@@ -1,7 +1,7 @@
 # claude-garmin-running-coach
 
-A local, private setup for training with **Claude as your endurance coach** (built for trail running, works for
-running, ski touring and cycling too) and your **Garmin** data:
+A local, private setup for training with **Claude as your endurance coach** – for **runners and cyclists** (main
+sport chosen in the setup; ski touring, strength and other sports count as well) – and your **Garmin** data:
 
 - **`garmin_sync.py`** keeps your Garmin data (activities incl. FIT files, sleep, HRV, resting HR, Body Battery,
   stress, weight) up to date in a local folder – via the official *Garmin Connect Personal API*.

@@ -180,6 +180,7 @@
     "RPE = perceived exertion 1–10 (Borg CR10): 1–2 very easy, 3–4 easy, 5–6 moderate, 7–8 hard, 9–10 maximal."
   ],
   "athlete": {
+    "main_sport": "running",
     "hr_zones_run": {
       "Z1": [
         110,

@@ -3,7 +3,7 @@
 Private file (git-ignored). Written by Claude during setup, updated at every check-in. Fictional example values.
 
 ## Summary
-32 years, trail runner, 4 years of structured training, ~5 h/week, wants to finish a 30 km mountain race strongly.
+Main sport: running (`athlete.main_sport` in the plan). 32 years, trail runner, 4 years of structured training, ~5 h/week, wants to finish a 30 km mountain race strongly.
 
 ## Goals and races
 - A race: Example Trail 30K, 15 May 2027 (30 km, 1,800 m gain) – goal: under 4:15 h, strong on the climbs.

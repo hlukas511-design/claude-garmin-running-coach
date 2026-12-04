@@ -43,6 +43,7 @@ SPORT = {  # Garmin sportType
     "strength": (5, "strength_training"), "cardio": (6, "cardio_training"), "yoga": (7, "yoga"),
 }
 PLAN_SPORT = {"easy_run": "running", "quality_run": "running", "long_run": "running", "race": "running",
+              "easy_ride": "cycling", "quality_ride": "cycling", "long_ride": "cycling",
               "bike": "cycling", "ski_tour": "other", "strength": "strength", "bouldering": "other"}
 STEP = {"warmup": (1, "warmup"), "cooldown": (2, "cooldown"), "interval": (3, "interval"),
         "recovery": (4, "recovery"), "rest": (5, "rest"), "repeat": (6, "repeat"), "other": (7, "other")}
@@ -122,11 +123,16 @@ def session_text(x: dict, with_title: bool) -> str:
     return "\n".join(lines)
 
 
+MAIN_SPORT = "running"  # athlete.main_sport from the plan, set in main()
+
+
 def workouts_for_day(day: dict) -> list[tuple[str, dict]]:
     kind = day.get("type")
     if kind == "rest" or not day.get("duration_min"):
         return []
     sport = PLAN_SPORT.get(kind, "other")
+    if kind == "race" and MAIN_SPORT == "cycling":
+        sport = "cycling"
     title = day.get("title") or kind
     description = " ".join(x for x in [day.get("details") or "", f"Alternative: {day['alternative']}" if day.get("alternative") else ""] if x)
     minutes = int(day["duration_min"])
@@ -201,6 +207,8 @@ def main():
     a = ap.parse_args()
     today = date.today().isoformat()
     plan = json.loads(PLAN.read_text(encoding="utf-8-sig"))
+    global MAIN_SPORT
+    MAIN_SPORT = str((plan.get("athlete") or {}).get("main_sport") or "running").lower()
     days = [t for t in plan.get("days", []) if t.get("date", "") >= today]
 
     planned = [(t["date"], *w) for t in days for w in workouts_for_day(t)]

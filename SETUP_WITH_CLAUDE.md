@@ -72,12 +72,18 @@ Before asking, read what Garmin already knows so you only ask what is missing:
   elevation, how often they train, recent breaks.
 - `data/days_summary.csv`: resting HR, HRV, sleep (median of the last 28 days).
 - `data/hr_zones.json`: Garmin's heart-rate zones (entries per sport/method with `zone1Floor` … `zone5Floor`,
-  `maxHeartRateUsed`, `lactateThresholdHeartRateUsed`). Prefer the `RUNNING` entry.
+  `maxHeartRateUsed`, `lactateThresholdHeartRateUsed`). Use the entry of their main sport (`RUNNING` for runners,
+  `CYCLING` for cyclists – ask first, see step 3).
 - `data/hrv.json`: `baseline.balancedLow` / `balancedUpper` = personal HRV band.
 
 Give a short, friendly summary ("You ran about 3 times a week, ~4 h, mostly trail …") and ask if it matches.
 
 ## Step 3 – Coaching interview (one question at a time)
+
+**Ask first: "What is your main sport – running/trail running or cycling (road, gravel, MTB, indoor)?"** The answer
+decides the zones, the dashboard's metrics and some questions below (marked *runners* / *cyclists*). Store it as
+`athlete.main_sport` = `"running"` or `"cycling"` in the plan. Other sports (ski touring, strength, a cyclist's winter
+runs) are fine as secondary sports.
 
 Cover these topics; skip what the data already answered, ask follow-ups where answers are vague:
 
@@ -86,8 +92,8 @@ Cover these topics; skip what the data already answered, ask follow-ups where an
 2. **Background:** years of training, best performances, longest race/run, sports history.
    - **What went wrong in past races** – not only which races, but why: fuelling/stomach, overload or injury,
      pacing, a fall, heat. These lessons shape how carefully the plan builds up.
-   - **Pacing of easy runs** in their own words ("how easy are your easy runs?") – then compare with the data
-     (average HR of easy runs vs Z1). Many runners run easy days too hard; if the data shows it, say so kindly and
+   - **Pacing of easy sessions** in their own words ("how easy are your easy runs/rides?") – then compare with the
+     data (average HR of easy runs or rides vs Z1). Many runners run easy days too hard; if the data shows it, say so kindly and
      make "really easy" a priority.
 3. **Time:** realistic hours per week, which days are free, long sessions possible on which day, job/study
    stress periods, holidays.
@@ -107,9 +113,14 @@ Cover these topics; skip what the data already answered, ask follow-ups where an
    - **Watch at night and in winter:** do they sleep with the watch? (Without it there is no HRV and sleep data,
      and the dashboard's recovery check does not work – recommend wearing it at night.) Do they wear it over their
      sleeve in winter? (Then the wrist sensor gives no HR – an armband or chest strap is needed.)
-8. **Heart-rate zones:** show the Garmin zones you found. Explain that the dashboard's time-in-zone comes from
-   Garmin, so the plan must use **the same zones as Garmin's running zones**; if they want other zones, they should
-   change them in Garmin Connect too. Note lactate threshold HR and max HR.
+   - *Cyclists:* chest strap is common on the bike; the wrist sensor is unreliable on rough roads and with a tight
+     grip. Ask about a **power meter or smart trainer** (yes/no, which), whether they ride **indoors** (Zwift,
+     TrainerRoad …) and how much, and which bikes (road, gravel, MTB, TT).
+8. **Heart-rate zones:** show the Garmin zones you found for their main sport. Explain that the dashboard's
+   time-in-zone comes from Garmin, so the plan must use **the same zones as Garmin's zones for that sport**; if they
+   want other zones, they should change them in Garmin Connect too. Note lactate threshold HR and max HR.
+   - *Cyclists with a power meter:* their **FTP** in watts and when/how it was measured (20-min test, ramp test,
+     estimate). No recent test → plan one in the first 2–3 weeks.
 9. **Preferences:** how detailed the plan should be, structured workouts on the watch (yes/no), target RPE,
    check-in day (default Sunday), language and tone.
 10. **Fuelling and stomach:** which products they use in races (drink/carb mix, gels, caffeine gels, bars), how
@@ -152,6 +163,7 @@ If the person cannot answer now, note it as open in the profile and plan conserv
 
 | Required | Why it matters |
 |---|---|
+| Main sport (running or cycling) | zones, dashboard metrics and the questions that follow |
 | Main goal and main race (date, distance, elevation) – or "no race, general fitness" | the season plan is built backwards from it |
 | Realistic hours per week and free days | the plan must fit real life |
 | Current or past injuries, recurring niggles, health conditions, HR-affecting medication | safety and load limits |
@@ -162,7 +174,8 @@ If the person cannot answer now, note it as open in the profile and plan conserv
 | What went wrong in past races (or "no races yet") | the build-up and the main risks |
 | Fuelling: products, current g/h, stomach problems yes/no | gut training in the long runs |
 | Watch worn at night? Over the sleeve in winter? | recovery check and usable HR |
-| How easy their easy runs really are (own view + data) | the most common mistake in the plan |
+| How easy their easy sessions really are (own view + data) | the most common mistake in the plan |
+| Cyclists only: power meter / smart trainer yes or no, FTP if known, indoor share | targets in watts or HR, test plan |
 | Ski tourers only: avalanche training and equipment, or piste only | safety of winter tours |
 
 Optional (ask, but fine to leave open): other races, best performances, strengths/weaknesses, mountain station and
@@ -181,8 +194,10 @@ Use the templates in this folder and the schema in `COACHING_WITH_CLAUDE.md`:
 2. **`coach/athlete_profile.md`** from `coach/athlete_profile.example.md`: everything from the interview, the data
    summary, baselines, zones, rules and agreements. This is the coach's memory – keep it factual.
 3. **`coach/training_plan.json`** from `coach/training_plan.example.json`:
-   - `athlete`: `hr_zones_run` (Z1–Z5 as `[low, high]`), `lactate_threshold_hr`, `hr_max`,
-     `baseline` (`resting_hr`, `hrv_ms`, `hrv_band`).
+   - `athlete`: `main_sport` (`"running"` or `"cycling"`), the zones of the main sport – `hr_zones_run` for runners,
+     `hr_zones_bike` for cyclists (Z1–Z5 as `[low, high]`, from Garmin's `RUNNING` / `CYCLING` entry) –,
+     `lactate_threshold_hr`, `hr_max`, `baseline` (`resting_hr`, `hrv_ms`, `hrv_band`); cyclists with a power meter
+     also `ftp_w` and `ftp_date`.
    - `races[]`: all races with `date`, `name`, `km`, `elev`, `prio`, `status`.
    - `season`: training blocks until the main race (`blocks[]` with `name`, `from`, `to`) and `weeks[]` with
      planned hours per sport, a recovery week every 3–4 weeks, progression of at most ~10 % per week from the
